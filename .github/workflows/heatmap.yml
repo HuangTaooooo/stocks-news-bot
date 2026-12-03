@@ -1,0 +1,31 @@
+name: Post S&P 500 heat map
+
+on:
+  schedule:
+    - cron: "0 15 * * 1-5"    # mid-morning in New York (11 PM Singapore)
+    - cron: "15 21 * * 1-5"   # after the US close (5:15 AM Singapore)
+  workflow_dispatch:
+    inputs:
+      label:
+        description: "Title label"
+        default: "Live"
+
+jobs:
+  heatmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify
+      - name: Draw and post the heat map
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then LABEL="${{ inputs.label }}"
+          elif [ "${{ github.event.schedule }}" = "0 15 * * 1-5" ]; then LABEL="Morning"
+          else LABEL="Close"; fi
+          python3 heatmap.py "$LABEL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heatmap
+          path: heatmap.png

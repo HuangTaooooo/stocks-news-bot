@@ -50,6 +50,20 @@ def text(el, *names):
     return ""
 
 
+MEDIA = "{http://search.yahoo.com/mrss/}"
+
+
+def image_of(it):
+    """The article's picture, if the feed gives one."""
+    for tag in (MEDIA + "content", MEDIA + "thumbnail", "enclosure"):
+        for el in it.iter(tag):
+            url = el.get("url", "")
+            kind = el.get("type", "") or el.get("medium", "")
+            if url.startswith("http") and (not kind or "image" in kind):
+                return url
+    return ""
+
+
 def fetch_telegram(name):
     """Latest posts from a public Telegram channel's web preview (t.me/s/NAME)."""
     req = urllib.request.Request(f"https://t.me/s/{name}", headers=UA)
@@ -85,7 +99,8 @@ def fetch_feed(url):
         link = text(it, "link", f"{atom}link")
         guid = text(it, "guid", f"{atom}id") or link or title
         if title:
-            out.append({"id": guid, "title": html.unescape(title), "link": link})
+            out.append({"id": guid, "title": html.unescape(title), "link": link,
+                        "image": image_of(it)})
     return out
 
 
@@ -127,18 +142,12 @@ def wanted(item):
     return any(k in t for k in KEYWORDS)
 
 
-def send(item, source):
-    msg = f"<b>{html.escape(item['title'])}</b>\n{html.escape(source)}"
-    if item["link"]:
-        msg += f' · <a href="{html.escape(item["link"])}">Read</a>'
-    data = urllib.parse.urlencode({
-        "chat_id": CHANNEL, "text": msg, "parse_mode": "HTML",
-        "disable_web_page_preview": "false",
-    }).encode()
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+def telegram(method, params):
+    data = urllib.parse.urlencode(params).encode()
+    url = f"https://api.telegram.org/bot{TOKEN}/{method}"
     for _ in range(3):
         try:
-            with urllib.request.urlopen(url, data=data, timeout=20) as r:
+            with urllib.request.urlopen(url, data=data, timeout=30) as r:
                 return json.load(r).get("ok", False)
         except urllib.error.HTTPError as e:
             body = json.loads(e.read() or b"{}")
@@ -146,9 +155,26 @@ def send(item, source):
             if e.code == 429 and wait:
                 time.sleep(wait + 1)
                 continue
-            log("Telegram error", e.code, body.get("description"))
+            log("Telegram error", method, e.code, body.get("description"))
+            return False
+        except Exception as e:
+            log("Telegram error", method, e)
             return False
     return False
+
+
+def send(item, source):
+    msg = f"<b>{html.escape(item['title'])}</b>\n{html.escape(source)}"
+    if item.get("link"):
+        msg += f' · <a href="{html.escape(item["link"])}">Read</a>'
+    if item.get("image"):
+        if telegram("sendPhoto", {"chat_id": CHANNEL, "photo": item["image"],
+                                  "caption": msg, "parse_mode": "HTML"}):
+            return True
+        # picture couldn't be fetched by Telegram: fall back to plain text
+    return telegram("sendMessage", {"chat_id": CHANNEL, "text": msg,
+                                    "parse_mode": "HTML",
+                                    "disable_web_page_preview": "false"})
 
 
 def safe_fetch(feed):
