@@ -130,7 +130,11 @@ def send(item, source):
 
 def safe_fetch(feed):
     try:
-        return feed, fetch_feed(feed["url"])
+        try:
+            return feed, fetch_feed(feed["url"])
+        except Exception:
+            time.sleep(2)  # one retry for brief server errors
+            return feed, fetch_feed(feed["url"])
     except Exception as e:
         log("feed failed:", feed["name"], feed["url"][:90], e)
         return feed, []
