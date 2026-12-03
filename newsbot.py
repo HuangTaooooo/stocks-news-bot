@@ -8,7 +8,7 @@ Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
 import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-import verify
+import alerts, verify
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -18,7 +18,9 @@ TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHANNEL = CONFIG["channel"]
 POLL = int(CONFIG.get("poll_seconds", 60))
 KEYWORDS = [k.lower() for k in CONFIG.get("keywords", [])]
-MAX_POSTS = int(CONFIG.get("max_posts_per_run", 30))
+MAX_POSTS = int(CONFIG.get("max_posts_per_run", 2))
+DAILY_LIMIT = int(CONFIG.get("daily_limit", 12))
+STATE_FILE = os.path.join(HERE, "state.json")
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 UA = {"User-Agent": "Mozilla/5.0 (newsbot)"}
 
@@ -166,18 +168,21 @@ def telegram(method, params):
     return False
 
 
-def send(item, source):
-    msg = f"<b>{html.escape(item['title'])}</b>\n{html.escape(source)}"
-    if item.get("link"):
-        msg += f' · <a href="{html.escape(item["link"])}">Read</a>'
-    if item.get("image"):
-        if telegram("sendPhoto", {"chat_id": CHANNEL, "photo": item["image"],
-                                  "caption": msg, "parse_mode": "HTML"}):
-            return True
-        # picture couldn't be fetched by Telegram: fall back to plain text
-    return telegram("sendMessage", {"chat_id": CHANNEL, "text": msg,
-                                    "parse_mode": "HTML",
-                                    "disable_web_page_preview": "false"})
+def send(text):
+    """Post a short alert: text only, no link, no preview."""
+    return telegram("sendMessage", {"chat_id": CHANNEL, "text": text,
+                                    "disable_web_page_preview": "true"})
+
+
+def load_state():
+    today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))  # Singapore day
+    try:
+        st = json.load(open(STATE_FILE))
+    except Exception:
+        st = {}
+    if st.get("day") != today:
+        st = {"day": today, "count": 0, "recent": st.get("recent", [])[-40:]}
+    return st
 
 
 def safe_fetch(feed):
@@ -192,50 +197,77 @@ def safe_fetch(feed):
         return feed, []
 
 
-def run_once(seen, first_run):
-    new = []
+def run_once(seen, first_run, preview=False):
     feeds = all_feeds()
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(safe_fetch, feeds))
-    ok = sum(1 for _, items in results if items)
-    log(f"read {ok}/{len(feeds)} feeds")
+    log(f"read {sum(1 for _, i in results if i)}/{len(feeds)} feeds")
+    new = []
     for feed, items in results:
         marker = "feed:" + feed["url"]
         fresh = marker not in seen  # a newly added source: record, don't post
-        if items:
+        if items and not preview:
             seen.add(marker)
         for item in items:
             key = "t:" + norm(item["title"])  # same story from several feeds
-            if item["id"] in seen or key in seen:
-                continue
-            seen.add(item["id"]); seen.add(key)
-            if not first_run and not fresh and wanted(item):
-                new.append((item, feed["name"], feed))
+            if not preview:
+                if item["id"] in seen or key in seen:
+                    continue
+                seen.add(item["id"]); seen.add(key)
+                if first_run or fresh:
+                    continue
+            if wanted(item):
+                new.append((item, feed))
     mainstream = [it["title"] for f, items in results
                   if not f["url"].startswith("telegram:") for it in items]
-    checked = []
-    for item, source, feed in new:
-        ok, why = verify.check(item, feed, mainstream)
-        log("ok:" if ok else "HELD:", item["title"][:100], "|", why)
-        if ok:
-            checked.append((item, source))
-    new = checked
-    if len(new) > MAX_POSTS:
-        log(f"{len(new)} new headlines, posting the first {MAX_POSTS}")
-        new = new[:MAX_POSTS]
-    for item, source in new:
-        if send(item, source):
-            log("posted:", item["title"])
-        time.sleep(3)  # stay well under Telegram's channel rate limit
+
+    # 1. importance first (cheap), 2. self-check only the ones worth posting
+    picks = []
+    for item, feed in new:
+        sc = alerts.score(item["title"])
+        if sc < alerts.MIN_SCORE - 2:       # can't reach the bar even with a price bonus
+            continue
+        ok, why, confirmed = verify.check(item, feed, mainstream)
+        sc = alerts.score(item["title"], confirmed)
+        if not ok:
+            log("HELD:", item["title"][:110], "|", why)
+        elif sc >= alerts.MIN_SCORE:
+            picks.append((sc, item, feed))
+    picks.sort(key=lambda p: -p[0])
+
+    state = load_state()
+    chosen = []
+    for sc, item, feed in picks:
+        if any(alerts.same_story(item["title"], t) for t in state["recent"] + [c[1]["title"] for c in chosen]):
+            continue
+        chosen.append((sc, item, feed))
+    if preview:
+        print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
+        for sc, item, feed in chosen[:15]:
+            print(f"[score {sc}, {feed['name']}]\n{alerts.format_alert(item['title'])}\n")
+        return
+    room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"]))
+    if len(chosen) > room:
+        log(f"{len(chosen)} alerts qualify, posting {room} (limits: {MAX_POSTS}/run, {DAILY_LIMIT}/day)")
+    for sc, item, feed in chosen[:room]:
+        text = alerts.format_alert(item["title"])
+        if send(text):
+            log("posted:", text)
+            state["count"] += 1
+            state["recent"] = (state["recent"] + [item["title"]])[-40:]
+        time.sleep(3)
+    json.dump(state, open(STATE_FILE, "w"))
     save_seen(seen)
 
 
 def main():
+    if "--preview" in sys.argv:  # show what would post; never posts
+        run_once(set(), False, preview=True)
+        return
     if not TOKEN:
         sys.exit("Set TELEGRAM_BOT_TOKEN first.")
     if "--test" in sys.argv:
-        ok = send({"title": "Test post: news bot is connected ✅", "link": ""}, "newsbot")
-        sys.exit(0 if ok else 1)
+        sys.exit(0 if send("Test post: news bot is connected ✅") else 1)
     seen = load_seen()
     first = seen is None
     seen = seen or set()

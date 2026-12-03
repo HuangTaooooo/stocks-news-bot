@@ -37,7 +37,7 @@
       "url": "telegram:daytradingIG"
     }
   ],
-  "max_posts_per_run": 30,
+  "max_posts_per_run": 2,
   "ticker_feed": {
     "name": "Yahoo Finance",
     "url": "https://feeds.finance.yahoo.com/rss/2.0/headline?s={symbols}&region=US&lang=en-US",
@@ -47,5 +47,6 @@
       "finance.yahoo.com",
       "yahoo.com"
     ]
-  }
+  },
+  "daily_limit": 12
 }

@@ -1,0 +1,74 @@
+"""Pick the news that matters to investors and write it as a short alert:
+
+    JUST IN: 🇺🇸 Fed holds rates steady, signals two cuts next year.
+
+score() rates a headline; anything under MIN_SCORE is skipped.
+"""
+import re
+
+MIN_SCORE = 4
+
+WEIGHTS = [
+    # big-picture market movers
+    (4, r"\bfed\b|\bfomc\b|powell|bessent|lagarde|ueda\b|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
+        r"\bpce\b|jobs report|payrolls|unemployment|\bgdp\b|recession|treasury|bond yields?|"
+        r"\byields?\b|tariffs?|trade (war|deal)|sanctions|\becb\b|bank of (japan|england|canada)|"
+        r"\bboj\b|\bpboc\b|\bopec\b|debt ceiling|shutdown|stimulus|default|central bank|rate decision"),
+    (2, r"s&p 500|\bnasdaq\b|\bdow\b|bitcoin|\bcrypto|\bgold\b|\boil\b|crude|\bdollar\b|\byen\b|"
+        r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash"),
+    (2, r"earnings|beats|misses|guidance|outlook|acquir|acquisition|merger|takeover|to buy\b|"
+        r"bankrupt|chapter 11|layoffs|job cuts|\bipo\b|\bsec\b|antitrust|ceo (steps down|resigns|ousted)|"
+        r"downgrade|upgrade|stock split|buyback|dividend cut|halts?|probe|lawsuit"),
+    (1, r"apple|microsoft|nvidia|amazon|alphabet|google|\bmeta\b|tesla|berkshire|jpmorgan|broadcom|"
+        r"openai|\bchina\b|white house|trump|congress|senate"),
+    (1, r"\$\s?\d[\d.,]*\s?(billion|trillion|bn|tn)\b|\d+(\.\d+)?%"),
+    # clickbait, opinion, sponsored research: push down
+    (-4, r"\?|best stocks?|should you|no-brainer|to buy now|here'?s why|what to (know|watch|expect)|"
+         r"how to\b|lessons|strategic business report|market (size|report)|forecasts? (to|growth)|"
+         r"\bcould\b|\bmight\b|opinion|podcast|\bvideo\b|\bwatch\b|live updates?|dividend stocks|"
+         r"top picks|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b"),
+]
+
+FLAGS = [
+    (r"\bfed\b|\bfomc\b|powell|treasury|\bu\.?s\.?\b|american|white house|trump|wall street|"
+     r"s&p|nasdaq|\bdow\b|congress|senate|payrolls|jobs report", "🇺🇸"),
+    (r"china|chinese|beijing|\bpboc\b|hong kong", "🇨🇳"),
+    (r"japan|\bboj\b|\byen\b|tokyo|nikkei", "🇯🇵"),
+    (r"\becb\b|europe|euro\b|eurozone|\beu\b|germany|france", "🇪🇺"),
+    (r"\buk\b|britain|british|bank of england|london", "🇬🇧"),
+    (r"canada|canadian", "🇨🇦"),
+    (r"india|indian|rupee", "🇮🇳"),
+    (r"singapore|\bsgx\b|\bmas\b", "🇸🇬"),
+    (r"bitcoin|crypto|ether(eum)?\b", "🪙"),
+    (r"\boil\b|crude|\bopec\b", "🛢"),
+]
+
+
+def clean(title):
+    t = re.sub(r"\s+[-|–]\s+(Bloomberg(\.com)?|Reuters|CNBC|MarketWatch|Yahoo Finance)\s*$", "", title)
+    t = re.sub(r"^\W*(JUST IN|BREAKING|NEW)\s*[:\-]\s*", "", t, flags=re.I)   # their prefix
+    t = re.sub(r"^[\W_]+", "", t).strip()                                    # leading emoji
+    return t
+
+
+def score(title, price_confirmed=False):
+    t = title.lower()
+    return sum(w for w, pat in WEIGHTS if re.search(pat, t)) + (2 if price_confirmed else 0)
+
+
+def format_alert(title):
+    t = clean(title)
+    low = t.lower()
+    flag = next((f for pat, f in FLAGS if re.search(pat, low)), "")
+    if t and t[-1] not in ".!":
+        t += "."
+    return f"JUST IN: {flag + ' ' if flag else ''}{t}"
+
+
+def words(title):
+    return set(re.findall(r"[a-z0-9$]{4,}", clean(title).lower()))
+
+
+def same_story(a, b):
+    wa, wb = words(a), words(b)
+    return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6

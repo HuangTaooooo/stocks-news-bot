@@ -188,19 +188,19 @@ def words(title):
 
 
 def check(item, feed, mainstream_titles):
-    """Returns (ok, reason). Every reason is logged so you can see why."""
+    """Returns (ok, reason, price_confirmed). Every reason is logged so you can see why."""
     for test in (fresh(item), right_site(item, feed)):
         if not test[0]:
-            return False, test[1]
+            return False, test[1], False
     ok, why, confirmed = check_numbers(item["title"])
     if not ok:
-        return False, why
+        return False, why, False
     if feed["url"].startswith("telegram:") and not confirmed:
         mine = words(item["title"])
         backed = any(len(mine & words(t)) >= 2 for t in mainstream_titles)
         if not backed:
-            return False, "telegram post not backed by any mainstream headline"
-    return True, why
+            return False, "telegram post not backed by any mainstream headline", False
+    return True, why, confirmed
 
 
 if __name__ == "__main__":
