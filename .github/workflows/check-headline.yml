@@ -1,0 +1,19 @@
+name: Check a headline (never posts)
+
+on:
+  workflow_dispatch:
+    inputs:
+      headline:
+        description: "Headline to test against live prices"
+        default: "Bitcoin crashes to its low"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the self-check
+        env:
+          HEADLINE: ${{ inputs.headline }}
+        run: python3 verify.py "$HEADLINE"

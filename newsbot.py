@@ -8,6 +8,7 @@ Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
 import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
+import verify
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,9 +99,10 @@ def fetch_feed(url):
         title = text(it, "title", f"{atom}title")
         link = text(it, "link", f"{atom}link")
         guid = text(it, "guid", f"{atom}id") or link or title
+        date = text(it, "pubDate", f"{atom}published", f"{atom}updated")
         if title:
             out.append({"id": guid, "title": html.unescape(title), "link": link,
-                        "image": image_of(it)})
+                        "image": image_of(it), "date": date})
     return out
 
 
@@ -127,7 +129,8 @@ def all_feeds():
         n = int(tf.get("batch", 20))
         for i in range(0, len(syms), n):
             chunk = ",".join(syms[i:i + n])
-            feeds.append({"name": tf["name"], "url": tf["url"].replace("{symbols}", chunk)})
+            feeds.append({"name": tf["name"], "url": tf["url"].replace("{symbols}", chunk),
+                          "domains": tf.get("domains", [])})
     return feeds
 
 
@@ -207,7 +210,16 @@ def run_once(seen, first_run):
                 continue
             seen.add(item["id"]); seen.add(key)
             if not first_run and not fresh and wanted(item):
-                new.append((item, feed["name"]))
+                new.append((item, feed["name"], feed))
+    mainstream = [it["title"] for f, items in results
+                  if not f["url"].startswith("telegram:") for it in items]
+    checked = []
+    for item, source, feed in new:
+        ok, why = verify.check(item, feed, mainstream)
+        log("ok:" if ok else "HELD:", item["title"][:100], "|", why)
+        if ok:
+            checked.append((item, source))
+    new = checked
     if len(new) > MAX_POSTS:
         log(f"{len(new)} new headlines, posting the first {MAX_POSTS}")
         new = new[:MAX_POSTS]

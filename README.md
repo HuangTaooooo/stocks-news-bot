@@ -17,3 +17,15 @@ which the workflow commits back to the repository.
 - `keywords` in config.json (optional) limits posts to headlines containing those words.
 - Run locally instead: `TELEGRAM_BOT_TOKEN=... python3 newsbot.py` (loops every 60 s);
   `newsbot.service` is a systemd unit for running it on a Linux server.
+
+## Self-check before posting (verify.py)
+Every headline is checked first; anything that fails is held back and logged
+as `HELD:` with the reason in the Actions log.
+1. Fresh: published in the last 6 hours.
+2. Real source: the link goes to that source's own website.
+3. Numbers match: a big claim ("crashes", "soars", "record low") about Bitcoin,
+   an index or an S&P 500 company must match live prices, or it is held.
+4. Telegram channels: a post needs a matching mainstream headline, or a price
+   move the check confirms.
+
+Test any headline without posting: Actions → "Check a headline (never posts)".
