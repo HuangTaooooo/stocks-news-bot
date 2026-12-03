@@ -1,0 +1,13 @@
+[Unit]
+Description=Stock news to Telegram
+After=network-online.target
+
+[Service]
+WorkingDirectory=/opt/newsbot
+EnvironmentFile=/opt/newsbot/token.env
+ExecStart=/usr/bin/python3 /opt/newsbot/newsbot.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

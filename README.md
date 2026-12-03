@@ -1,0 +1,19 @@
+# Stock news bot on GitHub (free, no card)
+
+GitHub runs `newsbot.py --once` every 5 minutes (`.github/workflows/news.yml`).
+New headlines go to the Telegram channel; posted ones are remembered in `seen.json`,
+which the workflow commits back to the repository.
+
+## One-time setup
+1. The repository must be **public** so scheduled runs are free and unlimited.
+2. Repository → Settings → Secrets and variables → Actions → New repository secret:
+   name `TELEGRAM_BOT_TOKEN`, value = the token from @BotFather. It stays hidden.
+3. Edit `config.json`: set `channel` (e.g. `@mychannel`) and the feeds you want.
+4. Actions tab → "Post stock news" → Run workflow, to start it right away.
+   The first run only records today's headlines; new ones post from the next run.
+
+## Notes
+- GitHub can start scheduled runs a few minutes late at busy times.
+- `keywords` in config.json (optional) limits posts to headlines containing those words.
+- Run locally instead: `TELEGRAM_BOT_TOKEN=... python3 newsbot.py` (loops every 60 s);
+  `newsbot.service` is a systemd unit for running it on a Linux server.
