@@ -197,7 +197,7 @@ def check(item, feed, mainstream_titles):
         return False, why, False
     if feed["url"].startswith("telegram:") and not confirmed:
         mine = words(item["title"])
-        backed = any(len(mine & words(t)) >= 2 for t in mainstream_titles)
+        backed = any(len(mine & words(t)) >= 3 for t in mainstream_titles)
         if not backed:
             return False, "telegram post not backed by any mainstream headline", False
     return True, why, confirmed

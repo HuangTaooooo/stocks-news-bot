@@ -11,8 +11,8 @@ MIN_SCORE = 4
 WEIGHTS = [
     # big-picture market movers
     (4, r"\bfed\b|\bfomc\b|powell|bessent|lagarde|ueda\b|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
-        r"\bpce\b|jobs report|payrolls|unemployment|\bgdp\b|recession|treasury|bond yields?|"
-        r"\byields?\b|tariffs?|trade (war|deal)|sanctions|\becb\b|bank of (japan|england|canada)|"
+        r"\bpce\b|jobs report|payrolls|unemployment|\bgdp\b|recession|treasury|bond yields?|treasury yields?|"
+        r"tariffs?|trade (war|deal)|sanctions|\becb\b|bank of (japan|england|canada)|"
         r"\bboj\b|\bpboc\b|\bopec\b|debt ceiling|shutdown|stimulus|default|central bank|rate decision"),
     (2, r"s&p 500|\bnasdaq\b|\bdow\b|bitcoin|\bcrypto|\bgold\b|\boil\b|crude|\bdollar\b|\byen\b|"
         r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash"),
@@ -26,7 +26,7 @@ WEIGHTS = [
     (-4, r"\?|best stocks?|should you|no-brainer|to buy now|here'?s why|what to (know|watch|expect)|"
          r"how to\b|lessons|strategic business report|market (size|report)|forecasts? (to|growth)|"
          r"\bcould\b|\bmight\b|opinion|podcast|\bvideo\b|\bwatch\b|live updates?|dividend stocks|"
-         r"top picks|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b"),
+         r"top picks|live coverage|stock market today|recap|distribution|high-yield|\byield\b|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b"),
 ]
 
 FLAGS = [

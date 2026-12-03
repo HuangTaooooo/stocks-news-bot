@@ -80,11 +80,13 @@ def fetch_telegram(name):
             continue
         body = re.sub(r"<br\s*/?>", " ", t.group(1))
         body = html.unescape(re.sub(r"<[^>]+>", "", body)).strip()
-        first = re.split(r"(?<=[.!?])\s|\n", body)[0]
+        first = re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"”’)]))\s|\n", body)[0]
         title = first if len(first) <= 200 else first[:197] + "..."
+        d = re.search(r'<time[^>]*datetime="([^"]+)"', block)
         if title:
             out.append({"id": "tg:" + m.group(1), "title": title,
-                        "link": "https://t.me/" + m.group(1)})
+                        "link": "https://t.me/" + m.group(1),
+                        "date": d.group(1) if d else ""})
     return out
 
 
