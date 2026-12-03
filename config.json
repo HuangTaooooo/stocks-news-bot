@@ -18,6 +18,10 @@
     {
       "name": "Bloomberg",
       "url": "https://news.google.com/rss/search?q=when:1h+site:bloomberg.com+(stocks+OR+markets)&hl=en-US&gl=US&ceid=US:en"
+    },
+    {
+      "name": "Day Trading (Telegram)",
+      "url": "telegram:daytradingIG"
     }
   ],
   "max_posts_per_run": 30,

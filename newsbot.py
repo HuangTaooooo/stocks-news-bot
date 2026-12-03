@@ -50,7 +50,30 @@ def text(el, *names):
     return ""
 
 
+def fetch_telegram(name):
+    """Latest posts from a public Telegram channel's web preview (t.me/s/NAME)."""
+    req = urllib.request.Request(f"https://t.me/s/{name}", headers=UA)
+    with urllib.request.urlopen(req, timeout=20) as r:
+        page = r.read().decode("utf-8", "replace")
+    out = []
+    for block in page.split('class="tgme_widget_message_wrap')[1:]:
+        m = re.search(r'data-post="([^"]+)"', block)
+        t = re.search(r'tgme_widget_message_text[^>]*>(.*?)</div>', block, re.S)
+        if not m or not t:
+            continue
+        body = re.sub(r"<br\s*/?>", " ", t.group(1))
+        body = html.unescape(re.sub(r"<[^>]+>", "", body)).strip()
+        first = re.split(r"(?<=[.!?])\s|\n", body)[0]
+        title = first if len(first) <= 200 else first[:197] + "..."
+        if title:
+            out.append({"id": "tg:" + m.group(1), "title": title,
+                        "link": "https://t.me/" + m.group(1)})
+    return out
+
+
 def fetch_feed(url):
+    if url.startswith("telegram:"):
+        return fetch_telegram(url.split(":", 1)[1].lstrip("@"))
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=20) as r:
         root = ET.fromstring(r.read())
@@ -148,12 +171,16 @@ def run_once(seen, first_run):
     ok = sum(1 for _, items in results if items)
     log(f"read {ok}/{len(feeds)} feeds")
     for feed, items in results:
+        marker = "feed:" + feed["url"]
+        fresh = marker not in seen  # a newly added source: record, don't post
+        if items:
+            seen.add(marker)
         for item in items:
             key = "t:" + norm(item["title"])  # same story from several feeds
             if item["id"] in seen or key in seen:
                 continue
             seen.add(item["id"]); seen.add(key)
-            if not first_run and wanted(item):
+            if not first_run and not fresh and wanted(item):
                 new.append((item, feed["name"]))
     if len(new) > MAX_POSTS:
         log(f"{len(new)} new headlines, posting the first {MAX_POSTS}")
