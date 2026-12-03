@@ -183,7 +183,8 @@ def load_state():
     except Exception:
         st = {}
     if st.get("day") != today:
-        st = {"day": today, "count": 0, "recent": st.get("recent", [])[-40:]}
+        st = {"day": today, "count": 0, "recent": st.get("recent", [])[-40:],
+              "topics": st.get("topics", {})}
     return st
 
 
@@ -239,9 +240,14 @@ def run_once(seen, first_run, preview=False):
 
     state = load_state()
     chosen = []
+    now = time.time()
+    recent_topics = {t for t, ts in state.get("topics", {}).items() if now - ts < 4 * 3600}
     for sc, item, feed in picks:
         if any(alerts.same_story(item["title"], t) for t in state["recent"] + [c[1]["title"] for c in chosen]):
             continue
+        tp = alerts.topic(item["title"])
+        if tp and (tp in recent_topics or tp in {alerts.topic(c[1]["title"]) for c in chosen}):
+            continue  # one alert per subject every 4 hours
         chosen.append((sc, item, feed))
     if preview:
         print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
@@ -257,6 +263,8 @@ def run_once(seen, first_run, preview=False):
             log("posted:", text)
             state["count"] += 1
             state["recent"] = (state["recent"] + [item["title"]])[-40:]
+            if alerts.topic(item["title"]):
+                state.setdefault("topics", {})[alerts.topic(item["title"])] = time.time()
         time.sleep(3)
     json.dump(state, open(STATE_FILE, "w"))
     save_seen(seen)

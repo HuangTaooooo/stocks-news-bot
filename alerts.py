@@ -72,3 +72,14 @@ def words(title):
 def same_story(a, b):
     wa, wb = words(a), words(b)
     return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+TOPICS = r"bitcoin|crypto|ether(eum)?|gold|oil|crude|\bfed\b|powell|treasury|tariffs?|jobs report|" \
+         r"inflation|\byen\b|\bdollar\b|nvidia|apple|microsoft|amazon|alphabet|google|meta|tesla|" \
+         r"salesforce|dollar general|kroger|hormel|netapp|lowe'?s|stellantis|bessent|china"
+
+
+def topic(title):
+    """Main subject, so one story (e.g. Bitcoin falling) posts once, not five times."""
+    m = re.search(TOPICS, clean(title).lower())
+    return m.group(0).replace("crude", "oil").replace("crypto", "bitcoin") if m else ""
