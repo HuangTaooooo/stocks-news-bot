@@ -6,7 +6,8 @@ Standard library only. Settings come from config.json next to this file;
 the bot token comes from the TELEGRAM_BOT_TOKEN environment variable.
 Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
-import html, json, os, sys, time, urllib.parse, urllib.request
+import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -16,6 +17,8 @@ TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHANNEL = CONFIG["channel"]
 POLL = int(CONFIG.get("poll_seconds", 60))
 KEYWORDS = [k.lower() for k in CONFIG.get("keywords", [])]
+MAX_POSTS = int(CONFIG.get("max_posts_per_run", 30))
+SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 UA = {"User-Agent": "Mozilla/5.0 (newsbot)"}
 
 
@@ -32,7 +35,7 @@ def load_seen():
 
 def save_seen(seen):
     tmp = SEEN_FILE + ".tmp"
-    json.dump(list(seen)[-5000:], open(tmp, "w"))
+    json.dump(list(seen)[-30000:], open(tmp, "w"))
     os.replace(tmp, SEEN_FILE)
 
 
@@ -61,6 +64,37 @@ def fetch_feed(url):
         if title:
             out.append({"id": guid, "title": html.unescape(title), "link": link})
     return out
+
+
+def load_symbols(tf):
+    """Current S&P 500 list from the web, falling back to the saved copy."""
+    path = os.path.join(HERE, tf.get("symbols_file", "sp500.txt"))
+    try:
+        req = urllib.request.Request(SP500_CSV, headers=UA)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            rows = csv.DictReader(io.StringIO(r.read().decode()))
+            syms = [row["Symbol"].replace(".", "-") for row in rows]
+        if len(syms) > 400:
+            return syms
+    except Exception as e:
+        log("S&P 500 list download failed, using saved copy:", e)
+    return [l.strip() for l in open(path) if l.strip()]
+
+
+def all_feeds():
+    feeds = list(CONFIG.get("feeds", []))
+    tf = CONFIG.get("ticker_feed")
+    if tf:
+        syms = load_symbols(tf)
+        n = int(tf.get("batch", 20))
+        for i in range(0, len(syms), n):
+            chunk = ",".join(syms[i:i + n])
+            feeds.append({"name": tf["name"], "url": tf["url"].replace("{symbols}", chunk)})
+    return feeds
+
+
+def norm(title):
+    return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
 
 
 def wanted(item):
@@ -94,17 +128,32 @@ def send(item, source):
     return False
 
 
+def safe_fetch(feed):
+    try:
+        return feed, fetch_feed(feed["url"])
+    except Exception as e:
+        log("feed failed:", feed["name"], feed["url"][:90], e)
+        return feed, []
+
+
 def run_once(seen, first_run):
     new = []
-    for feed in CONFIG["feeds"]:
-        try:
-            for item in fetch_feed(feed["url"]):
-                if item["id"] not in seen:
-                    seen.add(item["id"])
-                    if not first_run and wanted(item):
-                        new.append((item, feed["name"]))
-        except Exception as e:
-            log("feed failed:", feed["name"], e)
+    feeds = all_feeds()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(safe_fetch, feeds))
+    ok = sum(1 for _, items in results if items)
+    log(f"read {ok}/{len(feeds)} feeds")
+    for feed, items in results:
+        for item in items:
+            key = "t:" + norm(item["title"])  # same story from several feeds
+            if item["id"] in seen or key in seen:
+                continue
+            seen.add(item["id"]); seen.add(key)
+            if not first_run and wanted(item):
+                new.append((item, feed["name"]))
+    if len(new) > MAX_POSTS:
+        log(f"{len(new)} new headlines, posting the first {MAX_POSTS}")
+        new = new[:MAX_POSTS]
     for item, source in new:
         if send(item, source):
             log("posted:", item["title"])
