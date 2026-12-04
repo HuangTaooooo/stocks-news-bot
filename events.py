@@ -121,11 +121,27 @@ def cpi_message(ref):
         return (a / b - 1) * 100 if a and b else float("nan")
     h_now, h_prev = yoy(head, y, m), yoy(head, py, pm)
     c_now, c_prev = yoy(core, y, m), yoy(core, py, pm)
-    mom = (value(sa, y, m) / value(sa, py, pm) - 1) * 100
-    trend = "rises to" if round(h_now, 1) > round(h_prev, 1) else "falls to" if round(h_now, 1) < round(h_prev, 1) else "holds at"
-    return (f"JUST IN: 🇺🇸 US CPI inflation {trend} {h_now:.1f}% in {MONTHS[m-1]} (previous: {h_prev:.1f}%).\n\n"
-            f"Core inflation, which leaves out food and energy, is {c_now:.1f}% (previous: {c_prev:.1f}%).\n\n"
-            f"Prices rose {mom:.1f}% from the month before.")
+    a, b = value(sa, y, m), value(sa, py, pm)
+    mom = (a / b - 1) * 100 if a and b else float("nan")
+    import math
+    ok = lambda *xs: all(not math.isnan(x) for x in xs)
+    parts = []
+    if ok(h_now, h_prev):
+        trend = ("rises to" if round(h_now, 1) > round(h_prev, 1)
+                 else "falls to" if round(h_now, 1) < round(h_prev, 1) else "holds at")
+        parts.append(f"JUST IN: 🇺🇸 US CPI inflation {trend} {h_now:.1f}% in {MONTHS[m-1]} (previous: {h_prev:.1f}%).")
+    elif ok(h_now):
+        parts.append(f"JUST IN: 🇺🇸 US CPI inflation is {h_now:.1f}% in {MONTHS[m-1]}.")
+    elif ok(mom):  # a year-ago month is missing (e.g. Oct 2025, not collected in the shutdown)
+        parts.append(f"JUST IN: 🇺🇸 US consumer prices rose {mom:.1f}% in {MONTHS[m-1]}.")
+        mom = None
+    else:
+        return None
+    if ok(c_now, c_prev):
+        parts.append(f"Core inflation, which leaves out food and energy, is {c_now:.1f}% (previous: {c_prev:.1f}%).")
+    if mom is not None and ok(mom):
+        parts.append(f"Prices rose {mom:.1f}% from the month before.")
+    return "\n\n".join(parts)
 
 
 def jobs_message(ref):
