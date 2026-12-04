@@ -299,6 +299,10 @@ def run_once(seen, first_run, preview=False):
         if not ok:
             log("HELD (mirror):", item["title"][:110], "|", why)
             continue
+        if alerts.is_scandal(item["title"]) and not any(
+                len(verify.words(item["title"]) & verify.words(t)) >= 3 for t in mainstream):
+            log("HELD (mirror rumour, no major outlet yet):", item["title"][:110])
+            continue
         if any(alerts.same_story(item["title"], t) for t in state["recent"]):
             continue
         mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))

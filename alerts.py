@@ -18,11 +18,16 @@ WEIGHTS = [
         r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash|"
         r"jumps?|sinks?|slumps?|spikes?"),
     (2, r"earnings|profit|results|revenue|beats|misses|guidance|outlook|acquir|acquisition|merger|takeover|to buy\b|"
-        r"bankrupt|chapter 11|layoffs|job cuts|\bipo\b|\bsec\b|antitrust|ceo (steps down|resigns|ousted)|"
+        r"bankrupt|chapter 11|layoffs|job cuts|\bipo\b|\bsec\b|antitrust|"
         r"downgrade|upgrade|stock split|buyback|dividend cut|halts?|probe|lawsuit"),
     (1, r"apple|microsoft|nvidia|amazon|alphabet|google|\bmeta\b|tesla|berkshire|jpmorgan|broadcom|"
         r"openai|\bchina\b|white house|trump|congress|senate"),
     (1, r"\$\s?\d[\d.,]*\s?(billion|trillion|bn|tn)\b|\d+(\.\d+)?%"),
+    # CEO / founder news and scandals: a famous boss + a scandal word scores 5+
+    (2, r"jensen huang|elon musk|tim cook|zuckerberg|satya nadella|sundar pichai|andy jassy|jamie dimon|"
+        r"warren buffett|sam altman|lisa su|greg abel|\bceo\b|founder|chairman"),
+    (3, r"\baffair\b|scandal|resigns?|steps? down|\bfired\b|ousted|arrested|charged|indicted|fraud|"
+        r"investigation|misconduct|\bdies\b|\bdead\b|health scare|accounting irregularit"),
     # Singapore market news counts extra, so it isn't drowned out by US news
     (2, r"singapore|\bsgx\b|straits times index|\bsti\b|\bmas\b|\bdbs\b|\bocbc\b|\buob\b|singtel|"
         r"capitaland|keppel|sembcorp|\bsats\b|singapore airlines|wilmar|genting singapore|"
@@ -144,3 +149,12 @@ def in_focus(title, sp500_hit=False):
     if re.search(FOCUS, t) or sp500_hit:
         return True
     return not re.search(OTHER, t)
+
+
+SCANDAL = re.compile(r"\baffair\b|scandal|arrested|charged|indicted|fraud|misconduct|\bdies\b|\bdead\b|"
+                     r"resigns?|steps? down|\bfired\b|ousted|health scare", re.I)
+
+
+def is_scandal(title):
+    """Stories that do real damage if wrong: a Telegram post needs a major outlet to confirm."""
+    return bool(SCANDAL.search(title))

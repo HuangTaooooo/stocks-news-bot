@@ -11,3 +11,4 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 newsbot.py --preview
       - run: python3 events.py --preview
+      - run: python3 moves.py --preview
