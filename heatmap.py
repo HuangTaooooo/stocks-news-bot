@@ -100,7 +100,34 @@ def post(path, caption):
         return json.load(r).get("ok", False)
 
 
+def due():
+    """Once a day after the US close (21:15 UTC on weekdays)."""
+    t = time.gmtime()
+    if t.tm_wday > 4 or (t.tm_hour, t.tm_min) < (21, 15):
+        return False
+    try:
+        st = json.load(open(os.path.join(HERE, "state.json")))
+    except Exception:
+        st = {}
+    return st.get("heatmap_day") != time.strftime("%Y-%m-%d", t)
+
+
+def mark_done():
+    path = os.path.join(HERE, "state.json")
+    try:
+        st = json.load(open(path))
+    except Exception:
+        st = {}
+    st["heatmap_day"] = time.strftime("%Y-%m-%d", time.gmtime())
+    json.dump(st, open(path, "w"))
+
+
 def main():
+    if "--if-due" in sys.argv:
+        if not due():
+            return
+        sys.argv = [sys.argv[0], "Close"]
+        mark_done()  # mark first, so a failure never causes repeat posts
     label = sys.argv[1] if len(sys.argv) > 1 else "Today"
     stocks = load()
     print(f"{len(stocks)} S&P 500 stocks with prices")

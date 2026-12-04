@@ -3,6 +3,7 @@ name: News loop (self-restarting)
 # Backup for GitHub's scheduler, which never started on this repository.
 # Each run checks every 2 minutes for about 50 minutes, saves what it posted,
 # then starts the next run. Disable this workflow to stop it.
+# It also posts the S&P 500 heat map once a day after the US close.
 on:
   workflow_dispatch: {}
 
@@ -20,6 +21,7 @@ jobs:
     timeout-minutes: 58
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify
       - name: Check news every 2 minutes for ~50 minutes
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -29,6 +31,7 @@ jobs:
           end=$((SECONDS + 50*60))
           while [ $SECONDS -lt $end ]; do
             python3 newsbot.py --once || echo "check failed, continuing"
+            python3 heatmap.py --if-due || echo "heat map failed, continuing"
             git add seen.json state.json 2>/dev/null || true
             if ! git diff --cached --quiet; then
               git commit -qm "Update posted headlines" && (git pull -q --rebase && git push -q || echo "push failed")

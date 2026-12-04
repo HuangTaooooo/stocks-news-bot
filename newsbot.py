@@ -8,7 +8,7 @@ Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
 import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-import alerts, verify
+import alerts, charts, verify
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -172,8 +172,31 @@ def telegram(method, params):
     return False
 
 
+def send_photo(path, caption):
+    boundary = "----newsbot" + str(int(time.time() * 1000))
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
+             for k, v in (("chat_id", CHANNEL), ("caption", caption))]
+    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="chart.png"\r\n'
+                 f'Content-Type: image/png\r\n\r\n'.encode() + open(path, "rb").read() + b"\r\n")
+    parts.append(f"--{boundary}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/sendPhoto", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r).get("ok", False)
+    except Exception as e:
+        log("Telegram error sendPhoto", e)
+        return False
+
+
 def send(text):
-    """Post a short alert: text only, no link, no preview."""
+    """Post a short alert. If it's about a stock, Bitcoin or an index, attach
+    our own 30-day price chart; otherwise text only. Never a link."""
+    syms = verify.assets_in(alerts.clean(text))
+    if syms and len(text) <= 1000:
+        path = os.path.join(HERE, "chart.png")
+        if charts.price_chart(syms[0], path) and send_photo(path, text):
+            return True
     return telegram("sendMessage", {"chat_id": CHANNEL, "text": text,
                                     "disable_web_page_preview": "true"})
 
@@ -186,7 +209,7 @@ def load_state():
         st = {}
     if st.get("day") != today:
         st = {"day": today, "count": 0, "recent": st.get("recent", [])[-40:],
-              "topics": st.get("topics", {})}
+              "topics": st.get("topics", {}), "heatmap_day": st.get("heatmap_day")}
     return st
 
 
