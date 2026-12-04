@@ -36,7 +36,9 @@ WEIGHTS = [
     (-4, r"^(why|how|what|is|are|can|will|should)\b|\bexplain|\banalysis\b|\?|best stocks?|should you|no-brainer|to buy now|here'?s why|what to (know|watch|expect)|"
          r"how to\b|lessons|strategic business report|market (size|report)|forecasts? (to|growth)|"
          r"\bcould\b|\bmight\b|opinion|podcast|\bvideo\b|\bwatch\b|live updates?|dividend stocks|"
-         r"top picks|live coverage|stock market today|recap|distribution|high-yield|\byield\b|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b"),
+         r"top picks|live coverage|stock market today|recap|distribution|high-yield|\byield\b|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b|"
+         r"unlikely|\blikely\b|unwind|stablecoin|holdings|positioning|\bflows?\b|basis trade|term premium|"
+         r"\brepo\b|carry trade|strategists?|analysts? (say|see|expect)|economists? (say|see|expect)"),
 ]
 
 FLAGS = [

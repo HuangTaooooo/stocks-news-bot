@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Plain-English filter and rewriter for alerts.
+
+Uses GitHub Models (free inside GitHub Actions with GITHUB_TOKEN) to:
+  1. skip headlines a regular investor wouldn't understand or care about
+     (analysis, predictions, niche market plumbing, jargon), and
+  2. rewrite the rest as one short, simple sentence.
+Safety: the rewrite may not add any number that wasn't in the headline.
+If the model is unavailable, a word-list check is used and the headline is
+posted as written only if it contains no jargon.
+
+  python3 plain.py "headline"    # test one headline
+"""
+import json, os, re, sys, urllib.request
+
+TOKEN = os.environ.get("GITHUB_TOKEN", "")
+MODEL = os.environ.get("PLAIN_MODEL", "openai/gpt-4.1-mini")
+URL = "https://models.github.ai/inference/chat/completions"
+
+JARGON = re.compile(
+    r"unlikely|\blikely\b|\bmay\b|poised|set to\b|\bseen\b|\bbets?\b|weighs?|\beyes?\b|fuel|unwind|"
+    r"stablecoin|holdings|positioning|\bflows?\b|basis trade|curve|steepen|flatten|term premium|\brepo\b|"
+    r"liquidity|duration|carry trade|strategists?|analysts?|economists?|according to|hedge|spreads?\b|"
+    r"\bbps\b|basis points?|tightening|easing cycle|dovish|hawkish|issuance|tranche|convertible|"
+    r"\bnotes?\b|coupon|derivatives?|options? (market|traders)|implied|volatility|\bfx\b|outlook|"
+    r"\bvs\.?\b|\bamid\b|despite|\bkey\b|\bwhat\b|\bwhy\b|\bhow\b", re.I)
+
+PROMPT = """You pick and write posts for a Telegram channel read by ordinary retail investors in the US and Singapore.
+
+Given one news headline, decide if a regular person would instantly understand it AND care.
+POST only clear, concrete events: big stock/index/crypto moves, crashes, records, earnings beats or misses,
+Fed/central bank rate decisions, inflation or jobs numbers, big deals, bankruptcies, layoffs, CEO exits or scandals,
+government actions that hit markets.
+SKIP analysis, opinions, predictions ("unlikely", "could", "may"), explainers, niche market plumbing
+(stablecoin reserves, bond curve, repo, flows, positioning), and anything a beginner would find confusing.
+
+If POST, rewrite it as ONE short plain-English sentence (max 25 words) a beginner understands:
+say what happened, using everyday words (e.g. "rout" -> "sell-off", "25 basis points" -> "0.25%").
+Keep company names, $TICKERS and numbers exactly. Do NOT add any fact, number, name or reason that is not in the headline.
+No emoji, no hashtags, no links, no "JUST IN".
+
+Reply with JSON only: {"post": true or false, "text": "..."}"""
+
+
+def nums(s):
+    return set(re.findall(r"\d+(?:\.\d+)?", s.replace(",", "")))
+
+
+def rule_check(title):
+    if JARGON.search(title):
+        return False, title, "jargon/analysis words"
+    return True, title, "rules (model unavailable)"
+
+
+def judge(title):
+    """Returns (post?, text, how)."""
+    if not TOKEN:
+        return rule_check(title)
+    body = json.dumps({"model": MODEL, "temperature": 0, "max_tokens": 120,
+                       "response_format": {"type": "json_object"},
+                       "messages": [{"role": "system", "content": PROMPT},
+                                    {"role": "user", "content": title}]}).encode()
+    req = urllib.request.Request(URL, data=body, headers={
+        "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json",
+        "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            out = json.load(r)["choices"][0]["message"]["content"]
+        res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
+    except Exception as e:
+        print("plain-English model failed:", str(e)[:150], file=sys.stderr)
+        return rule_check(title)
+    if not res.get("post"):
+        return False, title, "model: too niche/confusing"
+    text = (res.get("text") or "").strip().strip('"')
+    if not text or len(text) > 220:
+        return rule_check(title)
+    if not nums(text) <= nums(title):   # self-check: no invented numbers
+        return rule_check(title)
+    return True, text, "model rewrite"
+
+
+if __name__ == "__main__":
+    for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
+        print(h, "=>", judge(h))

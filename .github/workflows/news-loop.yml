@@ -8,6 +8,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
+  models: read
   contents: write
   actions: write
 
@@ -26,6 +27,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           git config user.name "newsbot"
           git config user.email "newsbot@users.noreply.github.com"

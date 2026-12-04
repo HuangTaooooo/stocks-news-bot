@@ -77,6 +77,57 @@ def message(sym, name, flag, pct, price, level):
     return f"JUST IN: {head}\n\n{body}"
 
 
+BIG_TECH = [("NVDA", "Nvidia"), ("AAPL", "Apple"), ("MSFT", "Microsoft"), ("AMZN", "Amazon"),
+            ("GOOGL", "Alphabet"), ("META", "Meta"), ("TSLA", "Tesla"), ("AVGO", "Broadcom")]
+SINGLE_LEVELS = [-7.0, -12.0, 7.0, 12.0]   # one megacap stock on its own
+
+
+def tech_moves(st, today):
+    """Eye-catching sector posts: 'Tech stocks are crashing' when most of Big
+    Tech falls together, or a single megacap swings 7%+. US hours only."""
+    if session() != "open":
+        return []
+    moves = []
+    for sym, name in BIG_TECH:
+        try:
+            price, pct, _ = quote(sym)
+        except Exception as e:
+            log("move check failed:", sym, e)
+            continue
+        if pct is not None:
+            moves.append((sym, name, price, pct))
+    done = set(st.get("events_done", []))
+    posts = []
+    for direction in (-1, 1):
+        hit = sorted([m for m in moves if m[3] * direction >= 3], key=lambda m: -abs(m[3]))
+        if len(hit) >= 4:
+            avg = sum(m[3] for m in hit) / len(hit)
+            level = "big" if abs(avg) >= 5 else "sharp"
+            key = f"move:bigtech:{today}:{direction}:{level}"
+            if key not in done:
+                if direction < 0:
+                    head = "🇺🇸 Tech stocks are crashing." if level == "big" else "🇺🇸 Tech stocks are falling sharply."
+                else:
+                    head = "🇺🇸 Tech stocks are soaring." if level == "big" else "🇺🇸 Tech stocks are surging."
+                lines = "\n".join(f"${m[0]} {m[3]:+.1f}%" for m in hit[:6])
+                posts.append((abs(avg) / 3 + 1, key, f"JUST IN: {head}\n\n{lines}"))
+    for sym, name, price, pct in moves:
+        lvl = None
+        for l in SINGLE_LEVELS:
+            if (l < 0 and pct <= l) or (l > 0 and pct >= l):
+                if lvl is None or abs(l) > abs(lvl):
+                    lvl = l
+        if lvl is None:
+            continue
+        key = f"move:{sym}:{today}:{lvl}"
+        if key in done:
+            continue
+        big = abs(lvl) >= 12
+        verb = ("crashes" if big else "plunges") if pct < 0 else ("skyrockets" if big else "soars")
+        posts.append((abs(pct) / 7, key, f"JUST IN: 🇺🇸 {name} stock {verb} {pct:+.1f}% today.\n\n${sym} is at ${price:,.2f}."))
+    return posts
+
+
 def due(st, today):
     posts = []
     sess = session()
@@ -108,6 +159,7 @@ def due(st, today):
         # rank: how far past its first alert level this move is
         size = price / levels[0] if sym == "^VIX" else abs(pct) / min(abs(l) for l in levels if (l < 0) == (pct < 0))
         posts.append((size, key, message(sym, name, flag, pct, price, hit)))
+    posts += tech_moves(st, today)
     posts.sort(key=lambda p: -p[0])
     return posts
 

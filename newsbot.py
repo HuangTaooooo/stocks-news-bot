@@ -8,7 +8,7 @@ Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
 import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-import alerts, charts, gifs, verify
+import alerts, charts, gifs, plain, verify
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -319,17 +319,30 @@ def run_once(seen, first_run, preview=False):
             time.sleep(3)
     if preview:
         print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
-        for sc, item, feed in chosen[:15]:
-            text = alerts.with_context(alerts.format_alert(item["title"]), verify.context_line(alerts.clean(item["title"])))
-            print(f"[score {sc}, {feed['name']}]\n{text}\n")
+        for sc, item, feed in chosen[:6]:
+            ok, plain_text, how = plain.judge(alerts.clean(item["title"]))
+            if not ok:
+                print(f"[score {sc}, {feed['name']}] SKIPPED ({how}): {item['title']}\n")
+                continue
+            text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(alerts.clean(item["title"])))
+            print(f"[score {sc}, {feed['name']}, {how}]\n{alerts.with_mood(text)}\n")
         return
     room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"]))
     if len(chosen) > room:
         log(f"{len(chosen)} alerts qualify, posting {room} (limits: {MAX_POSTS}/run, {DAILY_LIMIT}/day)")
-    for sc, item, feed in chosen[:room]:
-        text = alerts.with_context(alerts.format_alert(item["title"]),
+    posted = 0
+    for sc, item, feed in chosen[:room + 3]:   # a few spares in case some are too niche
+        if posted >= room:
+            break
+        # plain-English check: skip confusing/niche headlines, rewrite the rest simply
+        ok, plain_text, how = plain.judge(alerts.clean(item["title"]))
+        if not ok:
+            log("SKIPPED (not plain/clear):", item["title"][:110], "|", how)
+            continue
+        text = alerts.with_context(alerts.format_alert(plain_text),
                                    verify.context_line(alerts.clean(item["title"])))
         if send(text):
+            posted += 1
             log("posted:", text)
             state["count"] += 1
             state["recent"] = (state["recent"] + [item["title"]])[-40:]
