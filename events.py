@@ -89,8 +89,15 @@ def bls(series_ids):
         res = json.load(r)
     out = {}
     for s in res.get("Results", {}).get("series", []):
-        out[s["seriesID"]] = [(int(x["year"]), int(x["period"][1:]), float(x["value"]))
-                              for x in s.get("data", []) if x["period"].startswith("M") and x["period"] != "M13"]
+        rows = []
+        for x in s.get("data", []):
+            if not x["period"].startswith("M") or x["period"] == "M13":
+                continue
+            try:
+                rows.append((int(x["year"]), int(x["period"][1:]), float(x["value"])))
+            except ValueError:  # BLS marks missing months with "-"
+                continue
+        out[s["seriesID"]] = rows
     return out
 
 
@@ -109,7 +116,9 @@ def cpi_message(ref):
     head, core, sa = d.get(SERIES["cpi_nsa"], []), d.get(SERIES["core_nsa"], []), d.get(SERIES["cpi_sa"], [])
     if value(head, y, m) is None:
         return None
-    yoy = lambda rows, yy, mm: (value(rows, yy, mm) / value(rows, yy - 1, mm) - 1) * 100
+    def yoy(rows, yy, mm):
+        a, b = value(rows, yy, mm), value(rows, yy - 1, mm)
+        return (a / b - 1) * 100 if a and b else float("nan")
     h_now, h_prev = yoy(head, y, m), yoy(head, py, pm)
     c_now, c_prev = yoy(core, y, m), yoy(core, py, pm)
     mom = (value(sa, y, m) / value(sa, py, pm) - 1) * 100
@@ -205,12 +214,18 @@ def main():
             fake += timedelta(days=7)
         for _, text in due_posts(fake.astimezone(ZoneInfo("UTC")), st):
             print("---\n" + text)
-        last_cpi = max((r for d, r in CAL["cpi"] if d <= now.date().isoformat()), default=None,
-                       key=lambda r: datetime.strptime(r, "%b %Y"))
-        print("--- latest CPI as it would post:\n", cpi_message(last_cpi) if last_cpi else "n/a")
-        last_jobs = max((r for d, r in CAL["jobs"] if d <= now.date().isoformat()), default=None,
-                        key=lambda r: datetime.strptime(r, "%b %Y"))
-        print("--- latest jobs report as it would post:\n", jobs_message(last_jobs) if last_jobs else "n/a")
+        # Latest month BLS has published, shown as it would be posted
+        for name, fn in (("CPI", cpi_message), ("jobs report", jobs_message)):
+            msg, d = None, now.date().replace(day=1)
+            for _ in range(4):
+                d = (d - timedelta(days=1)).replace(day=1)
+                try:
+                    msg = fn(d.strftime("%b %Y"))
+                except Exception as e:
+                    msg = f"(failed: {e})"
+                if msg:
+                    break
+            print(f"--- latest {name} as it would post ({d:%b %Y}):\n{msg}")
         return
     posts = due_posts(now, st)
     if posts:
