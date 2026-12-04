@@ -27,3 +27,9 @@ jobs:
           HEADLINE: ${{ inputs.headline }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 plain.py "$HEADLINE"
+      - name: Debug model endpoint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          curl -sS -i https://models.github.ai/inference/chat/completions -H "Authorization: Bearer $GITHUB_TOKEN" -H "Content-Type: application/json" -d '{"model":"openai/gpt-4.1-mini","messages":[{"role":"user","content":"Say hi"}]}' | head -c 1500; echo
+          curl -sS -i https://models.github.ai/catalog/models -H "Authorization: Bearer $GITHUB_TOKEN" | head -c 600; echo
