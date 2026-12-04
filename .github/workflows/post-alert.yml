@@ -1,0 +1,20 @@
+name: Post one alert (self-checked)
+
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "Alert text, e.g. JUST IN: 🪙 Bitcoin crashes 12%..."
+        required: true
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Self-check, then post
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TEXT: ${{ inputs.text }}
+        run: python3 newsbot.py --alert "$TEXT"

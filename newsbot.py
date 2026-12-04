@@ -276,6 +276,13 @@ def main():
         return
     if not TOKEN:
         sys.exit("Set TELEGRAM_BOT_TOKEN first.")
+    if "--alert" in sys.argv:  # one hand-written alert, posted only if the self-check passes
+        text = sys.argv[sys.argv.index("--alert") + 1]
+        ok, why, _ = verify.check_numbers(alerts.clean(text))
+        log("self-check:", "PASS" if ok else "HELD", "|", why)
+        if not ok:
+            sys.exit("Not posted: the self-check didn't confirm it.")
+        sys.exit(0 if send(text) else 1)
     if "--test" in sys.argv:
         sys.exit(0 if send("Test post: news bot is connected ✅") else 1)
     seen = load_seen()
