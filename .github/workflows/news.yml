@@ -1,4 +1,4 @@
-name: Post stock news
+name: Post stock news 
 
 on:
   schedule:
