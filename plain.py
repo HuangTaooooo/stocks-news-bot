@@ -1,28 +1,39 @@
 #!/usr/bin/env python3
 """Plain-English filter and rewriter for alerts.
 
-Uses GitHub Models (free inside GitHub Actions with GITHUB_TOKEN) to:
+Uses Google's Gemini API (free tier, repo secret GEMINI_API_KEY) to:
   1. skip headlines a regular investor wouldn't understand or care about
      (analysis, predictions, niche market plumbing, jargon), and
   2. rewrite the rest as one short, simple sentence.
 Safety: the rewrite may not add any number that wasn't in the headline.
-If the model is unavailable, a word-list check is used and the headline is
-posted as written only if it contains no jargon.
+Without a key (or if Gemini fails), simple word swaps make the headline
+plainer ("rout" -> "sell-off", "25 basis points" -> "0.25%"), and anything
+still full of jargon or analysis words is skipped.
 
   python3 plain.py "headline"    # test one headline
 """
 import json, os, re, sys, urllib.error, urllib.request
 
-TOKEN = os.environ.get("GITHUB_TOKEN", "")
-MODEL = os.environ.get("PLAIN_MODEL", "openai/gpt-4.1-mini")
-URL = "https://models.github.ai/inference/chat/completions"
+TOKEN = os.environ.get("GEMINI_API_KEY", "")
+MODELS = [os.environ.get("PLAIN_MODEL", "gemini-flash-latest"), "gemini-2.5-flash"]
+URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+
+SWAPS = [  # jargon -> everyday words
+    (r"\b(\d+) basis points?\b|\b(\d+) ?bps\b", lambda m: f"{int(m.group(1) or m.group(2)) / 100:g}%"),
+    (r"\brout\b", "sell-off"), (r"\bslump(s|ed)?\b", "drop"),
+    (r"\bhawkish\b", "leaning toward higher rates"), (r"\bdovish\b", "leaning toward rate cuts"),
+    (r"\bguidance\b", "forecast"), (r"\boutlook\b", "forecast"), (r"\by/y\b|\byoy\b", "from a year ago"),
+    (r"\bq/q\b", "from last quarter"), (r"\bm/m\b", "from last month"), (r"\bEPS\b", "profit per share"),
+    (r"\bbps\b", "basis points"), (r"\bbn\b", "billion"), (r"\btn\b", "trillion"),
+    (r"\bequities\b", "stocks"), (r"\bbourse\b", "stock market"), (r"\bgreenback\b", "US dollar"),
+]
 
 JARGON = re.compile(
     r"unlikely|\blikely\b|\bmay\b|poised|set to\b|\bseen\b|\bbets?\b|weighs?|\beyes?\b|fuel|unwind|"
     r"stablecoin|holdings|positioning|\bflows?\b|basis trade|curve|steepen|flatten|term premium|\brepo\b|"
     r"liquidity|duration|carry trade|strategists?|analysts?|economists?|according to|hedge|spreads?\b|"
-    r"\bbps\b|basis points?|tightening|easing cycle|dovish|hawkish|issuance|tranche|convertible|"
-    r"\bnotes?\b|coupon|derivatives?|options? (market|traders)|implied|volatility|\bfx\b|outlook|"
+    r"tightening|easing cycle|dovish|hawkish|issuance|tranche|convertible|"
+    r"\bnotes?\b|coupon|derivatives?|options? (market|traders)|implied|\bfx\b|basis points|"
     r"\bvs\.?\b|\bamid\b|despite|\bkey\b|\bwhat\b|\bwhy\b|\bhow\b", re.I)
 
 PROMPT = """You pick and write posts for a Telegram channel read by ordinary retail investors in the US and Singapore.
@@ -46,43 +57,51 @@ def nums(s):
     return set(re.findall(r"\d+(?:\.\d+)?", s.replace(",", "")))
 
 
+def simplify(title):
+    for pat, rep in SWAPS:
+        title = re.sub(pat, rep, title, flags=re.I)
+    return title
+
+
 def rule_check(title):
-    if JARGON.search(title):
+    easy = simplify(title)
+    if JARGON.search(easy):
         return False, title, "jargon/analysis words"
-    return True, title, "rules (model unavailable)"
+    return True, easy, "word swaps"
 
 
 def judge(title):
     """Returns (post?, text, how)."""
     if not TOKEN:
         return rule_check(title)
-    body = json.dumps({"model": MODEL, "temperature": 0, "max_tokens": 120,
-                       "response_format": {"type": "json_object"},
-                       "messages": [{"role": "system", "content": PROMPT},
-                                    {"role": "user", "content": title}]}).encode()
-    req = urllib.request.Request(URL, data=body, headers={
-        "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json",
-        "Accept": "application/json", "User-Agent": "stocks-news-bot",
-        "X-GitHub-Api-Version": "2022-11-28"})
-    raw = b""
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            raw = r.read()
-        out = json.loads(raw)["choices"][0]["message"]["content"]
-        res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
-    except Exception as e:
-        if isinstance(e, urllib.error.HTTPError):
-            raw = e.read()
-        print("plain-English model failed:", str(e)[:150], raw[:300], file=sys.stderr)
+    res = None
+    for model in MODELS:
+        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 150,
+                           "messages": [{"role": "system", "content": PROMPT},
+                                        {"role": "user", "content": title}]}).encode()
+        req = urllib.request.Request(URL, data=body, headers={
+            "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        raw = b""
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+            out = json.loads(raw)["choices"][0]["message"]["content"]
+            res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
+            break
+        except Exception as e:
+            if isinstance(e, urllib.error.HTTPError):
+                raw = e.read()
+            print("plain-English model failed:", model, str(e)[:120], raw[:200], file=sys.stderr)
+    if res is None:
         return rule_check(title)
     if not res.get("post"):
         return False, title, "model: too niche/confusing"
     text = (res.get("text") or "").strip().strip('"')
     if not text or len(text) > 220:
         return rule_check(title)
-    if not nums(text) <= nums(title):   # self-check: no invented numbers
+    if not nums(text) <= nums(title) | nums(simplify(title)):   # self-check: no invented numbers
         return rule_check(title)
-    return True, text, "model rewrite"
+    return True, text, "Gemini rewrite"
 
 
 if __name__ == "__main__":
