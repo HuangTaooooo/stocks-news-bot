@@ -208,3 +208,11 @@ if __name__ == "__main__":
     item = {"title": title, "link": "", "date": ""}
     ok, why, _ = check_numbers(title)
     print(f'{"PASS - would post" if ok else "HELD - would not post"}: "{title}"\n  reason: {why}')
+    try:
+        import gifs
+        if gifs.KEY:
+            print("  GIF:", gifs.pick(title) or "none (no strong mood, or GIPHY returned nothing)")
+        else:
+            print("  GIF: GIPHY_API_KEY not set")
+    except Exception as e:
+        print("  GIF check failed:", e)

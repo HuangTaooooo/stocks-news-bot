@@ -16,4 +16,5 @@ jobs:
       - name: Run the self-check
         env:
           HEADLINE: ${{ inputs.headline }}
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
         run: python3 verify.py "$HEADLINE"
