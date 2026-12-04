@@ -8,7 +8,7 @@ Run with --once for a single check (GitHub Actions), or with no flag to loop.
 """
 import csv, html, io, json, os, re, sys, time, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
-import alerts, charts, verify
+import alerts, charts, gifs, verify
 import xml.etree.ElementTree as ET
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -190,8 +190,13 @@ def send_photo(path, caption):
 
 
 def send(text):
-    """Post a short alert. If it's about a stock, Bitcoin or an index, attach
-    our own 30-day price chart; otherwise text only. Never a link."""
+    """Post a short alert. Strong-mood news gets a matching reaction GIF; news
+    about a stock, Bitcoin or an index gets our own 30-day price chart;
+    otherwise text only. Never a link."""
+    if len(text) <= 1000:
+        gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
+        if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif, "caption": text}):
+            return True
     syms = verify.assets_in(alerts.clean(text))
     if syms and len(text) <= 1000:
         path = os.path.join(HERE, "chart.png")

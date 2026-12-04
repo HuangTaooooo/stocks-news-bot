@@ -16,5 +16,6 @@ jobs:
       - name: Self-check, then post
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
           TEXT: ${{ inputs.text }}
         run: python3 newsbot.py --alert "$TEXT"

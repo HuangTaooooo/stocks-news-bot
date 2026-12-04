@@ -25,6 +25,7 @@ jobs:
       - name: Check news every 2 minutes for ~50 minutes
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
         run: |
           git config user.name "newsbot"
           git config user.email "newsbot@users.noreply.github.com"

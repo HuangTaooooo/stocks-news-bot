@@ -26,6 +26,7 @@ jobs:
       - name: Check feeds and post new headlines
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
         run: python3 newsbot.py ${{ inputs.test && '--test' || '--once' }}
       - name: Remember what was posted
         if: ${{ !inputs.test }}
