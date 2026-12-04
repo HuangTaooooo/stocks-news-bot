@@ -25,6 +25,10 @@ ASSETS = {  # words in a headline -> Yahoo Finance symbol
     "s&p 500": "^GSPC", "s&p": "^GSPC", "nasdaq": "^IXIC", "dow": "^DJI",
     "dow jones": "^DJI", "russell 2000": "^RUT", "gold": "GC=F", "oil": "CL=F",
     "crude": "CL=F", "vix": "^VIX",
+    "straits times index": "^STI", "sti": "^STI", "dbs": "D05.SI", "ocbc": "O39.SI", "uob": "U11.SI",
+    "singtel": "Z74.SI", "keppel": "BN4.SI", "sembcorp": "U96.SI", "singapore airlines": "C6L.SI",
+    "sats": "S58.SI", "capitaland integrated": "C38U.SI", "capitaland ascendas": "A17U.SI",
+    "wilmar": "F34.SI", "genting singapore": "G13.SI", "city developments": "C09.SI", "sgx": "S68.SI",
 }
 CRYPTO = {"BTC-USD", "ETH-USD"}
 # claim word -> (direction, needs a big move)
@@ -218,7 +222,11 @@ if __name__ == "__main__":
         print("  GIF check failed:", e)
 
 
-NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum", "^GSPC": "The S&P 500", "^IXIC": "The Nasdaq",
+NAMES = {"^STI": "The STI", "D05.SI": "DBS", "O39.SI": "OCBC", "U11.SI": "UOB", "Z74.SI": "Singtel",
+         "BN4.SI": "Keppel", "U96.SI": "Sembcorp", "C6L.SI": "SIA", "S58.SI": "SATS", "C38U.SI": "CICT",
+         "A17U.SI": "CapitaLand Ascendas REIT", "F34.SI": "Wilmar", "G13.SI": "Genting Singapore",
+         "C09.SI": "CDL", "S68.SI": "SGX",
+         "BTC-USD": "Bitcoin", "ETH-USD": "Ethereum", "^GSPC": "The S&P 500", "^IXIC": "The Nasdaq",
          "^DJI": "The Dow", "^RUT": "The Russell 2000", "GC=F": "Gold", "CL=F": "Oil", "^VIX": "The VIX"}
 
 
@@ -233,7 +241,8 @@ def context_line(title):
         return ""
     name = NAMES.get(sym, "$" + sym)
     move = "up" if q["pct"] >= 0 else "down"
-    price = f"${q['price']:,.2f}" if q["price"] < 100000 else f"${q['price']:,.0f}"
+    cur = "S$" if sym.endswith(".SI") else "$"
+    price = f"{cur}{q['price']:,.2f}" if q["price"] < 100000 else f"{cur}{q['price']:,.0f}"
     line = f"{name} is {move} {q['pct']:+.1f}% today at {price}"
     if q.get("low52") and q["price"] <= q["low52"] * 1.02:
         line += ", near its lowest level in a year"

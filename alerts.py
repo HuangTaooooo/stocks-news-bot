@@ -6,24 +6,29 @@ score() rates a headline; anything under MIN_SCORE is skipped.
 """
 import re
 
-MIN_SCORE = 4
+MIN_SCORE = 5
 
 WEIGHTS = [
     # big-picture market movers
-    (4, r"\bfed\b|\bfomc\b|powell|bessent|lagarde|ueda\b|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
+    (5, r"\bfed\b|\bfomc\b|powell|bessent|lagarde|ueda\b|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
         r"\bpce\b|jobs report|payrolls|unemployment|\bgdp\b|recession|treasury|bond yields?|treasury yields?|"
         r"tariffs?|trade (war|deal)|sanctions|\becb\b|bank of (japan|england|canada)|"
         r"\bboj\b|\bpboc\b|\bopec\b|debt ceiling|shutdown|stimulus|default|central bank|rate decision"),
     (2, r"s&p 500|\bnasdaq\b|\bdow\b|bitcoin|\bcrypto|\bgold\b|\boil\b|crude|\bdollar\b|\byen\b|"
-        r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash"),
-    (2, r"earnings|beats|misses|guidance|outlook|acquir|acquisition|merger|takeover|to buy\b|"
+        r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash|"
+        r"jumps?|sinks?|slumps?|spikes?"),
+    (2, r"earnings|profit|results|revenue|beats|misses|guidance|outlook|acquir|acquisition|merger|takeover|to buy\b|"
         r"bankrupt|chapter 11|layoffs|job cuts|\bipo\b|\bsec\b|antitrust|ceo (steps down|resigns|ousted)|"
         r"downgrade|upgrade|stock split|buyback|dividend cut|halts?|probe|lawsuit"),
     (1, r"apple|microsoft|nvidia|amazon|alphabet|google|\bmeta\b|tesla|berkshire|jpmorgan|broadcom|"
         r"openai|\bchina\b|white house|trump|congress|senate"),
     (1, r"\$\s?\d[\d.,]*\s?(billion|trillion|bn|tn)\b|\d+(\.\d+)?%"),
+    # Singapore market news counts extra, so it isn't drowned out by US news
+    (2, r"singapore|\bsgx\b|straits times index|\bsti\b|\bmas\b|\bdbs\b|\bocbc\b|\buob\b|singtel|"
+        r"capitaland|keppel|sembcorp|\bsats\b|singapore airlines|wilmar|genting singapore|"
+        r"city developments|\breits?\b.*singapore|temasek|\bgic\b"),
     # clickbait, opinion, sponsored research: push down
-    (-4, r"\?|best stocks?|should you|no-brainer|to buy now|here'?s why|what to (know|watch|expect)|"
+    (-4, r"^(why|how|what|is|are|can|will|should)\b|\bexplain|\banalysis\b|\?|best stocks?|should you|no-brainer|to buy now|here'?s why|what to (know|watch|expect)|"
          r"how to\b|lessons|strategic business report|market (size|report)|forecasts? (to|growth)|"
          r"\bcould\b|\bmight\b|opinion|podcast|\bvideo\b|\bwatch\b|live updates?|dividend stocks|"
          r"top picks|live coverage|stock market today|recap|distribution|high-yield|\byield\b|millionaire|retire|passive income|i'?m buying|motley|cramer|\bsponsored\b"),
@@ -114,3 +119,25 @@ def with_context(alert, quote_line):
     """Add a second paragraph with live numbers, e.g.
     'Bitcoin is down -11.8% today at $51,920.'"""
     return f"{alert}\n\n{quote_line}" if quote_line else alert
+
+
+# Ken's channel covers the US and Singapore markets only.
+FOCUS = (r"\bu\.?s\.?\b|united states|american|america|wall street|\bfed\b|fomc|powell|treasury|"
+         r"white house|trump|congress|senate|s&p|nasdaq|\bdow\b|nyse|\bsec\b|payrolls|jobs report|"
+         r"bessent|warsh|bitcoin|crypto|ether|gold|\boil\b|crude|opec|\bdollar\b|"
+         r"singapore|\bsgx\b|\bsti\b|\bmas\b|temasek|\bgic\b")
+OTHER = (r"india|indian|rupee|sensex|nifty|thai|thailand|\bbot\b|indonesia|malaysia|philippine|vietnam|"
+         r"korea|korean|kospi|japan|japanese|nikkei|\bboj\b|\byen\b|china|chinese|pboc|hong kong|hang seng|"
+         r"taiwan|australia|\brba\b|new zealand|europe|euro\b|eurozone|\becb\b|germany|german|france|"
+         r"french|italy|spain|\buk\b|britain|british|bank of england|ftse|canada|canadian|mexico|brazil|"
+         r"argentina|turkey|south africa|nigeria|russia|ukraine|saudi|israel|iran|switzerland|swiss|norway|"
+         r"sweden|nordic|denmark|poland")
+
+
+def in_focus(title, sp500_hit=False):
+    """True for US or Singapore market news. Stories mainly about other
+    countries are skipped unless they also involve the US or Singapore."""
+    t = clean(title).lower()
+    if re.search(FOCUS, t) or sp500_hit:
+        return True
+    return not re.search(OTHER, t)

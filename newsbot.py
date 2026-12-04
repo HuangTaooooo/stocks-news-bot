@@ -135,7 +135,7 @@ def all_feeds():
         n = int(tf.get("batch", 20))
         for i in range(0, len(syms), n):
             chunk = ",".join(syms[i:i + n])
-            feeds.append({"name": tf["name"], "url": tf["url"].replace("{symbols}", chunk),
+            feeds.append({"name": tf["name"], "url": tf["url"].replace("{symbols}", chunk), "tmpl": tf["url"],
                           "domains": tf.get("domains", [])})
     return feeds
 
@@ -263,6 +263,8 @@ def run_once(seen, first_run, preview=False):
     # 1. importance first (cheap), 2. self-check only the ones worth posting
     picks = []
     for item, feed in new:
+        if not alerts.in_focus(item["title"], sp500_hit="{symbols}" in feed.get("tmpl", "")):
+            continue  # not US or Singapore market news
         sc = alerts.score(item["title"])
         if sc < alerts.MIN_SCORE - 2:       # can't reach the bar even with a price bonus
             continue
@@ -289,6 +291,9 @@ def run_once(seen, first_run, preview=False):
     # same freshness and price self-check (no importance score, no topic limit).
     mirror_out = []
     for item, feed in sorted(mirror, key=lambda p: p[0].get("date", "")):
+        if not alerts.in_focus(item["title"]):
+            log("skipped (not US/SG):", item["title"][:100])
+            continue
         ok, why = verify.fresh(item)
         if ok:
             ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
