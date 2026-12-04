@@ -175,7 +175,7 @@ def telegram(method, params):
 def send_photo(path, caption):
     boundary = "----newsbot" + str(int(time.time() * 1000))
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-             for k, v in (("chat_id", CHANNEL), ("caption", caption))]
+             for k, v in (("chat_id", CHANNEL), ("caption", alerts.to_html(caption)), ("parse_mode", "HTML"))]
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="chart.png"\r\n'
                  f'Content-Type: image/png\r\n\r\n'.encode() + open(path, "rb").read() + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
@@ -195,7 +195,8 @@ def send(text):
     otherwise text only. Never a link."""
     if len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
-        if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif, "caption": text}):
+        if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
+                                              "caption": alerts.to_html(text), "parse_mode": "HTML"}):
             return True
     syms = verify.assets_in(alerts.clean(text))
     if syms and len(text) <= 1000:
@@ -205,7 +206,7 @@ def send(text):
                 return True
         except Exception as e:
             log("chart failed, sending text:", e)
-    return telegram("sendMessage", {"chat_id": CHANNEL, "text": text,
+    return telegram("sendMessage", {"chat_id": CHANNEL, "text": alerts.to_html(text), "parse_mode": "HTML",
                                     "disable_web_page_preview": "true"})
 
 
@@ -310,13 +311,15 @@ def run_once(seen, first_run, preview=False):
     if preview:
         print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
         for sc, item, feed in chosen[:15]:
-            print(f"[score {sc}, {feed['name']}]\n{alerts.format_alert(item['title'])}\n")
+            text = alerts.with_context(alerts.format_alert(item["title"]), verify.context_line(alerts.clean(item["title"])))
+            print(f"[score {sc}, {feed['name']}]\n{text}\n")
         return
     room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"]))
     if len(chosen) > room:
         log(f"{len(chosen)} alerts qualify, posting {room} (limits: {MAX_POSTS}/run, {DAILY_LIMIT}/day)")
     for sc, item, feed in chosen[:room]:
-        text = alerts.format_alert(item["title"])
+        text = alerts.with_context(alerts.format_alert(item["title"]),
+                                   verify.context_line(alerts.clean(item["title"])))
         if send(text):
             log("posted:", text)
             state["count"] += 1

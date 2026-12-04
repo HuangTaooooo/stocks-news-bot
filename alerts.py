@@ -99,5 +99,18 @@ def format_mirror(text):
     if not lines:
         return ""
     lines[0] = format_alert(lines[0])
-    out = "\n".join(lines)
-    return out if len(out) <= 600 else out[:597].rsplit(" ", 1)[0] + "..."
+    out = "\n\n".join(lines)  # one blank line between paragraphs
+    return out if len(out) <= 700 else out[:697].rsplit(" ", 1)[0] + "..."
+
+
+def to_html(text):
+    """Telegram HTML: bold JUST IN label, everything else escaped."""
+    import html as _html
+    body = _html.escape(text, quote=False)
+    return re.sub(r"^JUST IN:", "<b>JUST IN:</b>", body)
+
+
+def with_context(alert, quote_line):
+    """Add a second paragraph with live numbers, e.g.
+    'Bitcoin is down -11.8% today at $51,920.'"""
+    return f"{alert}\n\n{quote_line}" if quote_line else alert

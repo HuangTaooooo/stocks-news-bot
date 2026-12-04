@@ -216,3 +216,27 @@ if __name__ == "__main__":
             print("  GIF: GIPHY_API_KEY not set")
     except Exception as e:
         print("  GIF check failed:", e)
+
+
+NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum", "^GSPC": "The S&P 500", "^IXIC": "The Nasdaq",
+         "^DJI": "The Dow", "^RUT": "The Russell 2000", "GC=F": "Gold", "CL=F": "Oil", "^VIX": "The VIX"}
+
+
+def context_line(title):
+    """Live-price sentence for the main asset in a headline, or ''."""
+    syms = assets_in(title)
+    if not syms:
+        return ""
+    sym = syms[0]
+    q = quote(sym)
+    if not q or q.get("pct") is None:
+        return ""
+    name = NAMES.get(sym, "$" + sym)
+    move = "up" if q["pct"] >= 0 else "down"
+    price = f"${q['price']:,.2f}" if q["price"] < 100000 else f"${q['price']:,.0f}"
+    line = f"{name} is {move} {q['pct']:+.1f}% today at {price}"
+    if q.get("low52") and q["price"] <= q["low52"] * 1.02:
+        line += ", near its lowest level in a year"
+    elif q.get("high52") and q["price"] >= q["high52"] * 0.98:
+        line += ", near its highest level in a year"
+    return line + "."
