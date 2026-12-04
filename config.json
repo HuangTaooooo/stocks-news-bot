@@ -34,7 +34,8 @@
     },
     {
       "name": "Day Trading (Telegram)",
-      "url": "telegram:daytradingIG"
+      "url": "telegram:daytradingIG",
+      "mirror": true
     }
   ],
   "max_posts_per_run": 2,
@@ -48,5 +49,6 @@
       "yahoo.com"
     ]
   },
-  "daily_limit": 12
+  "daily_limit": 12,
+  "mirror_max_per_run": 6
 }

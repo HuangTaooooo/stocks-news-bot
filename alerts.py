@@ -83,3 +83,21 @@ def topic(title):
     """Main subject, so one story (e.g. Bitcoin falling) posts once, not five times."""
     m = re.search(TOPICS, clean(title).lower())
     return m.group(0).replace("crude", "oil").replace("crypto", "bitcoin") if m else ""
+
+
+def format_mirror(text):
+    """Rewrite another channel's post as our own alert: drop their links,
+    hashtags, @mentions and sign-offs, keep the news, add our JUST IN label."""
+    lines = []
+    for line in text.splitlines():
+        if re.search(r"\bjoin\b|subscribe|\bfollow\b|link in bio|promo|sponsored|giveaway", line, re.I):
+            continue
+        line = re.sub(r"https?://\S+|t\.me/\S+|@\w+|#\w+", "", line).strip()
+        if not line:
+            continue
+        lines.append(line)
+    if not lines:
+        return ""
+    lines[0] = format_alert(lines[0])
+    out = "\n".join(lines)
+    return out if len(out) <= 600 else out[:597].rsplit(" ", 1)[0] + "..."

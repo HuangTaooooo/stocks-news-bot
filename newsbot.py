@@ -20,6 +20,7 @@ POLL = int(CONFIG.get("poll_seconds", 60))
 KEYWORDS = [k.lower() for k in CONFIG.get("keywords", [])]
 MAX_POSTS = int(CONFIG.get("max_posts_per_run", 2))
 DAILY_LIMIT = int(CONFIG.get("daily_limit", 12))
+MIRROR_MAX = int(CONFIG.get("mirror_max_per_run", 6))
 STATE_FILE = os.path.join(HERE, "state.json")
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 UA = {"User-Agent": "Mozilla/5.0 (newsbot)"}
@@ -78,15 +79,16 @@ def fetch_telegram(name):
         t = re.search(r'tgme_widget_message_text[^>]*>(.*?)</div>', block, re.S)
         if not m or not t:
             continue
-        body = re.sub(r"<br\s*/?>", " ", t.group(1))
-        body = html.unescape(re.sub(r"<[^>]+>", "", body)).strip()
+        raw = re.sub(r"<br\s*/?>", "\n", t.group(1))
+        full = html.unescape(re.sub(r"<[^>]+>", "", raw)).strip()
+        body = re.sub(r"\s+", " ", full)
         first = re.split(r"(?:(?<=[.!?])|(?<=[.!?][\"”’)]))\s|\n", body)[0]
         title = first if len(first) <= 200 else first[:197] + "..."
         d = re.search(r'<time[^>]*datetime="([^"]+)"', block)
         if title:
             out.append({"id": "tg:" + m.group(1), "title": title,
                         "link": "https://t.me/" + m.group(1),
-                        "date": d.group(1) if d else ""})
+                        "date": d.group(1) if d else "", "full": full})
     return out
 
 
@@ -205,7 +207,7 @@ def run_once(seen, first_run, preview=False):
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(safe_fetch, feeds))
     log(f"read {sum(1 for _, i in results if i)}/{len(feeds)} feeds")
-    new = []
+    new, mirror = [], []
     for feed, items in results:
         marker = "feed:" + feed["url"]
         fresh = marker not in seen  # a newly added source: record, don't post
@@ -219,7 +221,9 @@ def run_once(seen, first_run, preview=False):
                 seen.add(item["id"]); seen.add(key)
                 if first_run or fresh:
                     continue
-            if wanted(item):
+            if feed.get("mirror"):
+                mirror.append((item, feed))
+            elif wanted(item):
                 new.append((item, feed))
     mainstream = [it["title"] for f, items in results
                   if not f["url"].startswith("telegram:") for it in items]
@@ -249,6 +253,29 @@ def run_once(seen, first_run, preview=False):
         if tp and (tp in recent_topics or tp in {alerts.topic(c[1]["title"]) for c in chosen}):
             continue  # one alert per subject every 4 hours
         chosen.append((sc, item, feed))
+    # Mirrored channels: every new post is rewritten as our own alert, after the
+    # same freshness and price self-check (no importance score, no topic limit).
+    mirror_out = []
+    for item, feed in sorted(mirror, key=lambda p: p[0].get("date", "")):
+        ok, why = verify.fresh(item)
+        if ok:
+            ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
+        if not ok:
+            log("HELD (mirror):", item["title"][:110], "|", why)
+            continue
+        if any(alerts.same_story(item["title"], t) for t in state["recent"]):
+            continue
+        mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))
+    if preview:
+        print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
+        for text, _ in mirror_out[:10]:
+            print(text + "\n")
+    else:
+        for text, item in mirror_out[:MIRROR_MAX]:
+            if send(text):
+                log("posted (mirror):", text[:120])
+                state["recent"] = (state["recent"] + [item["title"]])[-40:]
+            time.sleep(3)
     if preview:
         print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
         for sc, item, feed in chosen[:15]:
