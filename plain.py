@@ -62,7 +62,8 @@ def judge(title):
                                     {"role": "user", "content": title}]}).encode()
     req = urllib.request.Request(URL, data=body, headers={
         "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json",
-        "Accept": "application/vnd.github+json"})
+        "Accept": "application/json", "User-Agent": "stocks-news-bot",
+        "X-GitHub-Api-Version": "2022-11-28"})
     raw = b""
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
