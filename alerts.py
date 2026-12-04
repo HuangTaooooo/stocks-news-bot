@@ -169,7 +169,7 @@ BULL = (r"surg|soar|jump|rall(y|ies|ied)|skyrocket|record high|all-time high|bes
 BEAR = (r"crash|plung|plummet|tumbl|tank|collaps|sell-?off|slump|sink|sank|drops?\b|falls?\b|fell\b|"
         r"slid|lower\b|\bdown -?\d|-\d+(\.\d+)?%|recession|layoffs|job cuts|bankrupt|chapter 11|default|"
         r"fraud|scandal|affair|arrested|indicted|charged|probe|investigation|lawsuit|resigns?|steps? down|"
-        r"ousted|fired|misses|downgrade|cuts? (guidance|outlook|forecast)|rate hikes?|tariffs?|"
+        r"ousted|fired|misses|downgrade|cuts? (guidance|outlook|forecast)|rate hikes?|(hikes?|raises?) (interest )?rates|tariffs?|"
         r"fear|panic|wiped|erased|loss|shutdown|warns?\b|halts?")
 # things that are bad when they go UP (and good when they go down)
 INVERSE = r"inflation|\bcpi\b|\bppi\b|prices|unemployment|jobless|bond yields?|treasury yields?|\bvix\b|fear index"
