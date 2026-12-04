@@ -251,6 +251,8 @@ def main():
             if newsbot.send(text, media=media):
                 log("posted event:", key)
                 st.setdefault("events_done", []).append(key)
+                if key.startswith("data:"):  # news sites' takes on the same numbers don't post again
+                    st.setdefault("topics", {})["jobs" if ":jobs:" in key else "inflation"] = time.time()
             time.sleep(3)
         st["events_done"] = st.get("events_done", [])[-200:]
     save_state(st)

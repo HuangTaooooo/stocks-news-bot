@@ -29,7 +29,7 @@ SWAPS = [  # jargon -> everyday words
 ]
 
 JARGON = re.compile(
-    r"unlikely|\blikely\b|\bmay\b|poised|set to\b|\bseen\b|\bbets?\b|weighs?|\beyes?\b|fuel|unwind|"
+    r"unlikely|\blikely\b|\bmay\b|poised|set to\b|\bseen\b|\bbets?\b|weighs?|\beyes?\b|unwind|[+-]\d+(\.\d+)?k\b|ringgit|singdollar|yuan|rupiah|baht|\bwon\b|peso|"
     r"stablecoin|holdings|positioning|\bflows?\b|basis trade|curve|steepen|flatten|term premium|\brepo\b|"
     r"liquidity|duration|carry trade|strategists?|analysts?|economists?|according to|hedge|spreads?\b|"
     r"tightening|easing cycle|dovish|hawkish|issuance|tranche|convertible|"

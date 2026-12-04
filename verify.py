@@ -138,6 +138,8 @@ def check_numbers(title):
             return False, f'"{word}" claimed but nothing to check it against', False
         return True, "claim names no checkable asset", False
     sym = syms[0]
+    if sym == "^IXIC" and re.search(r"nasdaq (inc|exchange|charged|fined|ceo|listing)|by (the )?nasdaq|penalty|listing rules", title, re.I):
+        return ""  # about Nasdaq the company, not the index
     q = quote(sym)
     if not q or q["pct"] is None:
         return (not big), f"{sym}: price unavailable", False
@@ -236,12 +238,14 @@ def context_line(title):
     if not syms:
         return ""
     sym = syms[0]
+    if sym == "^IXIC" and re.search(r"nasdaq (inc|exchange|charged|fined|ceo|listing)|by (the )?nasdaq|penalty|listing rules", title, re.I):
+        return ""  # about Nasdaq the company, not the index
     q = quote(sym)
     if not q or q.get("pct") is None:
         return ""
     name = NAMES.get(sym, "$" + sym)
     move = "up" if q["pct"] >= 0 else "down"
-    cur = "S$" if sym.endswith(".SI") else "$"
+    cur = "S$" if sym.endswith(".SI") else "" if sym.startswith("^") else "$"
     price = f"{cur}{q['price']:,.2f}" if q["price"] < 100000 else f"{cur}{q['price']:,.0f}"
     line = f"{name} is {move} {q['pct']:+.1f}% today at {price}"
     if q.get("low52") and q["price"] <= q["low52"] * 1.02:

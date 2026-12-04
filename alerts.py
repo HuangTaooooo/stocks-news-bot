@@ -86,7 +86,7 @@ def same_story(a, b):
     return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
 
 
-TOPICS = r"bitcoin|crypto|ether(eum)?|gold|oil|crude|\bfed\b|powell|treasury|tariffs?|jobs report|" \
+TOPICS = r"bitcoin|crypto|ether(eum)?|gold|oil|crude|\bfed\b|powell|treasury|tariffs?|jobs (report|data|numbers|market)|(shed|added|lost|adds|sheds|loses) [0-9,]* ?jobs|payrolls|unemployment|\bcpi\b|" \
          r"inflation|\byen\b|\bdollar\b|nvidia|apple|microsoft|amazon|alphabet|google|meta|tesla|" \
          r"salesforce|dollar general|kroger|hormel|netapp|lowe'?s|stellantis|bessent|china"
 
@@ -94,7 +94,14 @@ TOPICS = r"bitcoin|crypto|ether(eum)?|gold|oil|crude|\bfed\b|powell|treasury|tar
 def topic(title):
     """Main subject, so one story (e.g. Bitcoin falling) posts once, not five times."""
     m = re.search(TOPICS, clean(title).lower())
-    return m.group(0).replace("crude", "oil").replace("crypto", "bitcoin") if m else ""
+    if not m:
+        return ""
+    t = m.group(0)
+    if re.search(r"jobs|payrolls|unemployment", t):
+        return "jobs"
+    if t == "cpi":
+        return "inflation"
+    return t.replace("crude", "oil").replace("crypto", "bitcoin")
 
 
 def format_mirror(text):
