@@ -112,6 +112,9 @@ def to_html(text):
     """Telegram HTML: bold JUST IN label, everything else escaped."""
     import html as _html
     body = _html.escape(text, quote=False)
+    if re.match(r"^(📅|⏰)", body):  # calendar posts: bold the title line
+        first, _, rest = body.partition("\n")
+        return f"<b>{first}</b>" + (("\n" + rest) if rest else "")
     return re.sub(r"^JUST IN:", "<b>JUST IN:</b>", body)
 
 

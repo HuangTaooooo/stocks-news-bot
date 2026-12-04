@@ -189,16 +189,16 @@ def send_photo(path, caption):
         return False
 
 
-def send(text):
+def send(text, media=True):
     """Post a short alert. Strong-mood news gets a matching reaction GIF; news
     about a stock, Bitcoin or an index gets our own 30-day price chart;
     otherwise text only. Never a link."""
-    if len(text) <= 1000:
+    if media and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
         if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
                                               "caption": alerts.to_html(text), "parse_mode": "HTML"}):
             return True
-    syms = verify.assets_in(alerts.clean(text))
+    syms = verify.assets_in(alerts.clean(text)) if media else []
     if syms and len(text) <= 1000:
         path = os.path.join(HERE, "chart.png")
         try:
@@ -217,8 +217,7 @@ def load_state():
     except Exception:
         st = {}
     if st.get("day") != today:
-        st = {"day": today, "count": 0, "recent": st.get("recent", [])[-40:],
-              "topics": st.get("topics", {}), "heatmap_day": st.get("heatmap_day")}
+        st = {**st, "day": today, "count": 0, "recent": st.get("recent", [])[-40:]}  # keep other keys
     return st
 
 

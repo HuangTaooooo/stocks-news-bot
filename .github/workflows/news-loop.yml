@@ -33,6 +33,7 @@ jobs:
           while [ $SECONDS -lt $end ]; do
             python3 newsbot.py --once || echo "check failed, continuing"
             python3 heatmap.py --if-due || echo "heat map failed, continuing"
+            python3 events.py || echo "calendar failed, continuing"
             git add seen.json state.json 2>/dev/null || true
             if ! git diff --cached --quiet; then
               git commit -qm "Update posted headlines" && (git pull -q --rebase && git push -q || echo "push failed")
