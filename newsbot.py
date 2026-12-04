@@ -195,8 +195,11 @@ def send(text):
     syms = verify.assets_in(alerts.clean(text))
     if syms and len(text) <= 1000:
         path = os.path.join(HERE, "chart.png")
-        if charts.price_chart(syms[0], path) and send_photo(path, text):
-            return True
+        try:
+            if charts.price_chart(syms[0], path) and send_photo(path, text):
+                return True
+        except Exception as e:
+            log("chart failed, sending text:", e)
     return telegram("sendMessage", {"chat_id": CHANNEL, "text": text,
                                     "disable_web_page_preview": "true"})
 
