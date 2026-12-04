@@ -1,0 +1,42 @@
+name: News loop (self-restarting)
+
+# Backup for GitHub's scheduler, which never started on this repository.
+# Each run checks every 2 minutes for about 50 minutes, saves what it posted,
+# then starts the next run. Disable this workflow to stop it.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: newsbot
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check news every 2 minutes for ~50 minutes
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          git config user.name "newsbot"
+          git config user.email "newsbot@users.noreply.github.com"
+          end=$((SECONDS + 50*60))
+          while [ $SECONDS -lt $end ]; do
+            python3 newsbot.py --once || echo "check failed, continuing"
+            git add seen.json state.json 2>/dev/null || true
+            if ! git diff --cached --quiet; then
+              git commit -qm "Update posted headlines" && (git pull -q --rebase && git push -q || echo "push failed")
+            fi
+            sleep 120
+          done
+      - name: Start the next run
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run news-loop.yml --repo "${{ github.repository }}" --ref main
