@@ -120,7 +120,7 @@ def to_html(text):
     if re.match(r"^(📅|⏰)", body):  # calendar posts: bold the title line
         first, _, rest = body.partition("\n")
         return f"<b>{first}</b>" + (("\n" + rest) if rest else "")
-    return re.sub(r"^JUST IN:", "<b>JUST IN:</b>", body)
+    return re.sub(r"^((?:🟢🟢🟢|🔴🔴🔴) )?JUST IN:", r"\1<b>JUST IN:</b>", body)
 
 
 def with_context(alert, quote_line):
@@ -158,3 +158,46 @@ SCANDAL = re.compile(r"\baffair\b|scandal|arrested|charged|indicted|fraud|miscon
 def is_scandal(title):
     """Stories that do real damage if wrong: a Telegram post needs a major outlet to confirm."""
     return bool(SCANDAL.search(title))
+
+
+# Bullish / bearish marker at the start of each alert (Ken's request):
+# 🟢🟢🟢 for good news for investors, 🔴🔴🔴 for bad news, nothing if mixed.
+BULL = (r"surg|soar|jump|rall(y|ies|ied)|skyrocket|record high|all-time high|best day|beats?\b|"
+        r"tops? (estimates|expectations)|upgrade|rate cuts?|cuts? (interest )?rates|raises? (guidance|outlook|forecast)|"
+        r"buys? back|bought back|buyback|stimulus|trade deal|rebound|gains?\b|climbs?|rises?\b|"
+        r"higher|\bup \+?\d|\+\d+(\.\d+)?%|approv")
+BEAR = (r"crash|plung|plummet|tumbl|tank|collaps|sell-?off|slump|sink|sank|drops?\b|falls?\b|fell\b|"
+        r"slid|lower\b|\bdown -?\d|-\d+(\.\d+)?%|recession|layoffs|job cuts|bankrupt|chapter 11|default|"
+        r"fraud|scandal|affair|arrested|indicted|charged|probe|investigation|lawsuit|resigns?|steps? down|"
+        r"ousted|fired|misses|downgrade|cuts? (guidance|outlook|forecast)|rate hikes?|tariffs?|"
+        r"fear|panic|wiped|erased|loss|shutdown|warns?\b|halts?")
+# things that are bad when they go UP (and good when they go down)
+INVERSE = r"inflation|\bcpi\b|\bppi\b|prices|unemployment|jobless|bond yields?|treasury yields?|\bvix\b|fear index"
+UP = r"ris|jump|surg|spik|climb|hotter|higher|accelerat|soar|hits"
+DOWN = r"fall|fell|cool|eas|slow|drop|lower|declin|sank"
+
+
+def mood(text):
+    t = text.lower()
+    bull = len(re.findall(BULL, t))
+    bear = len(re.findall(BEAR, t))
+    for sent in re.split(r"[.\n]", t):
+        if re.search(INVERSE, sent):
+            if re.search(UP, sent):
+                bear += 3; bull = max(0, bull - 1)
+            elif re.search(DOWN, sent):
+                bull += 3; bear = max(0, bear - 1)
+    if bull > bear:
+        return "🟢🟢🟢"
+    if bear > bull:
+        return "🔴🔴🔴"
+    return ""
+
+
+def with_mood(text):
+    """Puts the marker in front of a JUST IN alert. Calendar posts and
+    reminders (📅 ⏰) stay as they are."""
+    if re.match(r"^(📅|⏰|🟢|🔴)", text):
+        return text
+    m = mood(text)
+    return f"{m} {text}" if m else text

@@ -193,6 +193,7 @@ def send(text, media=True):
     """Post a short alert. Strong-mood news gets a matching reaction GIF; news
     about a stock, Bitcoin or an index gets our own 30-day price chart;
     otherwise text only. Never a link."""
+    text = alerts.with_mood(text)
     if media and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
         if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
