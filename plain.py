@@ -11,7 +11,7 @@ posted as written only if it contains no jargon.
 
   python3 plain.py "headline"    # test one headline
 """
-import json, os, re, sys, urllib.request
+import json, os, re, sys, urllib.error, urllib.request
 
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 MODEL = os.environ.get("PLAIN_MODEL", "openai/gpt-4.1-mini")
@@ -63,12 +63,16 @@ def judge(title):
     req = urllib.request.Request(URL, data=body, headers={
         "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json",
         "Accept": "application/vnd.github+json"})
+    raw = b""
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            out = json.load(r)["choices"][0]["message"]["content"]
+            raw = r.read()
+        out = json.loads(raw)["choices"][0]["message"]["content"]
         res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
     except Exception as e:
-        print("plain-English model failed:", str(e)[:150], file=sys.stderr)
+        if isinstance(e, urllib.error.HTTPError):
+            raw = e.read()
+        print("plain-English model failed:", str(e)[:150], raw[:300], file=sys.stderr)
         return rule_check(title)
     if not res.get("post"):
         return False, title, "model: too niche/confusing"
