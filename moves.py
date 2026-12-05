@@ -6,7 +6,7 @@ then again only if it reaches -2%.
 Runs inside the news loop: python3 moves.py   (or --preview to print only)
 """
 import json, os, sys, time, urllib.parse, urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -40,6 +40,14 @@ def quote(sym):
     prev = closes[-2] if len(closes) >= 2 else meta.get("chartPreviousClose")
     price = meta["regularMarketPrice"]
     return price, (price / prev - 1) * 100 if prev else None, meta.get("regularMarketTime", 0)
+
+
+def futures_open():
+    now = datetime.now(ET)
+    wd, h = now.weekday(), now.hour
+    if wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 18):
+        return False
+    return True
 
 
 def session():
@@ -170,6 +178,8 @@ def due(st, today):
             continue  # cash indexes only move during US trading hours
         if sym == "^VIX" and sess != "open":
             continue
+        if sym.endswith("=F") and not futures_open():
+            continue  # weekend: Friday's numbers would just repeat
         try:
             price, pct, _ = quote(sym)
         except Exception as e:
@@ -187,7 +197,10 @@ def due(st, today):
                     hit = lvl
         if hit is None:
             continue
-        key = f"move:{sym}:{today}:{hit}"
+        # futures trade 6 PM-5 PM ET: one alert per level per trading session,
+        # so last night's drop doesn't post again after midnight
+        day = (datetime.now(ET) + timedelta(hours=6)).date().isoformat() if sym.endswith("=F") else today
+        key = f"move:{sym}:{day}:{hit}"
         if key in st.get("events_done", []):
             continue
         # rank: how far past its first alert level this move is
