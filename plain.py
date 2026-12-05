@@ -15,7 +15,7 @@ still full of jargon or analysis words is skipped.
 import json, os, re, sys, urllib.error, urllib.request
 
 TOKEN = os.environ.get("GEMINI_API_KEY", "")
-MODELS = [os.environ.get("PLAIN_MODEL", "gemini-flash-latest"), "gemini-2.5-flash"]
+MODELS = [os.environ.get("PLAIN_MODEL", "gemini-3.5-flash-lite"), "gemini-flash-lite-latest", "gemini-flash-latest"]
 URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
 SWAPS = [  # jargon -> everyday words
@@ -76,14 +76,15 @@ def judge(title):
         return rule_check(title)
     res = None
     for model in MODELS:
-        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 150,
+        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 2000,
+                           "reasoning_effort": "low",
                            "messages": [{"role": "system", "content": PROMPT},
                                         {"role": "user", "content": title}]}).encode()
         req = urllib.request.Request(URL, data=body, headers={
             "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
         raw = b""
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=45) as r:
                 raw = r.read()
             out = json.loads(raw)["choices"][0]["message"]["content"]
             res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
