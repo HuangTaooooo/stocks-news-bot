@@ -306,6 +306,10 @@ def run_once(seen, first_run, preview=False):
             continue
         if any(alerts.same_story(item["title"], t) for t in state["recent"]):
             continue
+        if alerts.topic(item["title"]) == "bitcoin" and alerts.mood(item["title"]) == "🔴🔴🔴" and \
+                time.time() - state.get("topics", {}).get("bitcoin", 0) < 4 * 3600:
+            log("skipped (Bitcoin drop already posted in last 4h):", item["title"][:100])
+            continue
         mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
@@ -316,6 +320,8 @@ def run_once(seen, first_run, preview=False):
             if send(text):
                 log("posted (mirror):", text[:120])
                 state["recent"] = (state["recent"] + [item["title"]])[-40:]
+                if alerts.topic(item["title"]) == "bitcoin":
+                    state.setdefault("topics", {})["bitcoin"] = time.time()
             time.sleep(3)
     if preview:
         print(f"\n{len(chosen)} alerts would qualify right now (top 15, best first):\n")
