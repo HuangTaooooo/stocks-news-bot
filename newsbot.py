@@ -306,10 +306,6 @@ def run_once(seen, first_run, preview=False):
             continue
         if any(alerts.same_story(item["title"], t) for t in state["recent"]):
             continue
-        if alerts.topic(item["title"]) == "bitcoin" and alerts.mood(item["title"]) == "🔴🔴🔴" and \
-                time.time() - state.get("topics", {}).get("bitcoin", 0) < 4 * 3600:
-            log("skipped (Bitcoin drop already posted in last 4h):", item["title"][:100])
-            continue
         mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
@@ -330,7 +326,7 @@ def run_once(seen, first_run, preview=False):
             if not ok:
                 print(f"[score {sc}, {feed['name']}] SKIPPED ({how}): {item['title']}\n")
                 continue
-            text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(alerts.clean(item["title"])))
+            text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(plain_text))
             print(f"[score {sc}, {feed['name']}, {how}]\n{alerts.with_mood(text)}\n")
         return
     room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"]))
@@ -345,8 +341,9 @@ def run_once(seen, first_run, preview=False):
         if not ok:
             log("SKIPPED (not plain/clear):", item["title"][:110], "|", how)
             continue
-        text = alerts.with_context(alerts.format_alert(plain_text),
-                                   verify.context_line(alerts.clean(item["title"])))
+        # the price line must be about what the post says, so it's read from the
+        # rewritten text (a stray word like "gold" in the original can't sneak in)
+        text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(plain_text))
         if send(text):
             posted += 1
             log("posted:", text)

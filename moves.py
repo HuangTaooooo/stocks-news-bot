@@ -139,10 +139,12 @@ BTC_STEP = 5.0  # percent
 
 
 def btc_move(st):
-    """Bitcoin trades 24/7, so daily levels repeat every day. Instead: alert
-    once when it is 5%+ off its price 24h ago, then again only after a further
-    5% from the price at our last Bitcoin alert. After 48h with no alert the
-    count starts fresh."""
+    """Bitcoin trades 24/7, so daily levels would repeat every day. Instead:
+    alert once when it is 5%+ off its price 24h ago, then again only after it
+    moves a further 5% THE SAME WAY from the price at our last alert (bounces
+    back don't post). After 48h with no alert the count starts fresh.
+    Yahoo's Bitcoin price sometimes jumps for a minute, so a move must show
+    on two checks in a row before it posts."""
     try:
         price, pct, _ = quote("BTC-USD")
     except Exception as e:
@@ -151,23 +153,26 @@ def btc_move(st):
     if pct is None:
         return []
     last = st.get("btc_last") or {}
-    if not last and any(k.startswith("move:BTC-USD:") for k in st.get("events_done", [])[-40:]):
-        st["btc_last"] = {"price": price, "ts": time.time()}  # switch-over: start from today's alerts
-        json.dump(st, open(STATE_FILE, "w"))
-        return []
     if last and time.time() - last.get("ts", 0) < 48 * 3600:
+        down = last.get("down", True)
         change = (price / last["price"] - 1) * 100
-        if abs(change) < BTC_STEP:
-            return []
-        # report the move vs 24h ago, which readers recognise
-    elif abs(pct) < BTC_STEP:
+        hit = change <= -BTC_STEP if down else change >= BTC_STEP
+    else:
+        down = pct < 0
+        hit = abs(pct) >= BTC_STEP
+    if not hit:
+        st.pop("btc_pending", None)
         return []
-    down = pct < 0 if not last else price < last["price"]
+    pend = st.get("btc_pending")
+    if not pend or time.time() - pend.get("ts", 0) > 10 * 60 or pend.get("down") != down:
+        st["btc_pending"] = {"ts": time.time(), "down": down}   # confirm on the next check
+        log("Bitcoin move seen once, waiting for a second check:", f"{price:,.0f}", f"{pct:+.1f}%")
+        return []
     big = abs(pct) >= 10
     verb = ("is crashing" if big else "drops sharply") if down else ("is surging" if big else "jumps")
-    text = (f"JUST IN: 🪙 Bitcoin {verb}, {'down' if pct < 0 else 'up'} {pct:+.1f}% in 24 hours."
-            f"\n\nIt's at ${price:,.0f}.")
-    return [(abs(pct) / BTC_STEP, f"move:BTC-USD:{int(time.time())}", text, price)]
+    line = f"{'down' if pct < 0 else 'up'} {pct:+.1f}% in 24 hours" if (pct < 0) == down else "extending its move"
+    text = f"JUST IN: 🪙 Bitcoin {verb}, {line}.\n\nIt's at ${price:,.0f}."
+    return [(abs(pct) / BTC_STEP, f"move:BTC-USD:{int(time.time())}", text, (price, down))]
 
 
 def due(st, today):
@@ -230,6 +235,8 @@ def main():
         for _, _, text, _ in posts:
             print("---\n" + text)
         return
+    if not posts:
+        json.dump(st, open(STATE_FILE, "w"))
     if posts:
         import newsbot
         # Only the biggest move per run, so a sell-off is one post, not five
@@ -239,7 +246,8 @@ def main():
             # mark this and any smaller level for the same symbol as done
             st.setdefault("events_done", []).extend(k for _, k, _, p in posts if p is None)
             if btc_price is not None:
-                st["btc_last"] = {"price": btc_price, "ts": time.time()}
+                st["btc_last"] = {"price": btc_price[0], "down": btc_price[1], "ts": time.time()}
+                st.pop("btc_pending", None)
                 # news sites and the mirrored channel won't repeat it for 4 hours
                 st.setdefault("topics", {})["bitcoin"] = time.time()
         st["events_done"] = st.get("events_done", [])[-300:]
