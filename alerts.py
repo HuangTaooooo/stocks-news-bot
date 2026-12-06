@@ -210,3 +210,38 @@ def with_mood(text):
         return text
     m = mood(text)
     return f"{m} {text}" if m else text
+
+
+# ---- Breaking news budget (Ken's spec: no more than 2 a day, big news only) ----
+import json as _json, os as _os, time as _time
+_CFG = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "config.json")))
+BREAKING_PER_DAY = int(_CFG.get("breaking_per_day", 2))
+
+
+def _sg_day():
+    return _time.strftime("%Y-%m-%d", _time.gmtime(_time.time() + 8 * 3600))
+
+
+def breaking_room(st):
+    b = st.get("breaking") or {}
+    used = b.get("n", 0) if b.get("day") == _sg_day() else 0
+    return max(0, BREAKING_PER_DAY - used)
+
+
+def use_breaking(st):
+    b = st.get("breaking") or {}
+    if b.get("day") != _sg_day():
+        b = {"day": _sg_day(), "n": 0}
+    b["n"] += 1
+    st["breaking"] = b
+
+
+# Facts only: Ken is not a licensed adviser, so no recommendation language
+ADVICE = re.compile(r"\b(strong buy|buy rating|sell rating|hold rating|rated (a )?(buy|sell|hold)|is a (buy|sell)|"
+                    r"time to (buy|sell)|should (you )?(buy|sell)|stocks? to (buy|sell)|(buy|sell) (now|the dip)|"
+                    r"accumulate|undervalued|overvalued|target price|price target|top picks?|"
+                    r"outperform|underperform|overweight|underweight)\b", re.I)
+
+
+def is_advice(text):
+    return bool(ADVICE.search(text))

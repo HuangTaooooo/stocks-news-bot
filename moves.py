@@ -6,6 +6,7 @@ then again only if it reaches -2%.
 Runs inside the news loop: python3 moves.py   (or --preview to print only)
 """
 import json, os, sys, time, urllib.parse, urllib.request
+import alerts
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -17,12 +18,13 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 
 # symbol, name, flag, alert levels in % (down levels negative)
 WATCH = [
-    ("ES=F", "S&P 500 futures", "🇺🇸", [-1.0, -2.0, -3.0, 1.5, 2.5]),
-    ("NQ=F", "Nasdaq futures", "🇺🇸", [-1.5, -2.5, -4.0, 2.0, 3.0]),
-    ("^GSPC", "The S&P 500", "🇺🇸", [-1.5, -2.5, -4.0, 2.0, 3.0]),
-    ("^IXIC", "The Nasdaq", "🇺🇸", [-2.0, -3.0, -5.0, 2.5, 4.0]),
-    ("^VIX", "The VIX fear index", "🇺🇸", [20.0, 35.0]),
-    ("^STI", "Singapore's STI", "🇸🇬", [-1.5, -2.5, 1.5, 2.5]),
+    # Ken's spec: breaking only for index moves above 2%
+    ("ES=F", "S&P 500 futures", "🇺🇸", [-2.0, -3.0, -4.0, 2.0, 3.0]),
+    ("NQ=F", "Nasdaq futures", "🇺🇸", [-2.0, -3.0, -5.0, 2.0, 3.0]),
+    ("^GSPC", "The S&P 500", "🇺🇸", [-2.0, -3.0, -4.0, 2.0, 3.0]),
+    ("^IXIC", "The Nasdaq", "🇺🇸", [-2.0, -3.0, -5.0, 2.0, 3.0]),
+    ("^VIX", "The VIX fear index", "🇺🇸", [30.0, 40.0]),
+    ("^STI", "Singapore's STI", "🇸🇬", [-2.0, -3.0, 2.0, 3.0]),
 ]
 
 
@@ -266,12 +268,17 @@ def main():
         return
     if not posts:
         json.dump(st, open(STATE_FILE, "w"))
+    if posts and not alerts.breaking_room(st):
+        log("move seen but today's 2 breaking posts are used:", posts[0][1])
+        posts = []
+        json.dump(st, open(STATE_FILE, "w"))
     if posts:
         import newsbot
         # Only the biggest move per run, so a sell-off is one post, not five
         _, key, text, meta = posts[0]
         if newsbot.send(text):
             log("posted move:", key)
+            alerts.use_breaking(st)
             # one post per check: the other moves seen now are marked done for today
             st.setdefault("events_done", []).extend(k for _, k, _, m in posts if m["sym"] != "BTC-USD")
             st.setdefault("move_last", {})[meta["sym"]] = dict(meta, ts=time.time())

@@ -9,12 +9,17 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify
       - run: python3 newsbot.py --preview
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - run: python3 events.py --preview
       - run: python3 moves.py --preview
       - run: python3 tools/tg_debug.py
+      - name: Scheduled briefs (samples, never posted)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 briefs.py --preview all
