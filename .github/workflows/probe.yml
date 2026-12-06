@@ -1,0 +1,18 @@
+name: Probe sources (never posts)
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "Space-separated URLs (blank = defaults)"
+        default: ""
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          URLS: ${{ inputs.urls }}
+        run: python3 tools/probe.py $URLS
