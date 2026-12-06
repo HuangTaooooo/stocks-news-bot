@@ -21,6 +21,7 @@ KEYWORDS = [k.lower() for k in CONFIG.get("keywords", [])]
 MAX_POSTS = int(CONFIG.get("max_posts_per_run", 2))
 DAILY_LIMIT = int(CONFIG.get("daily_limit", 12))
 MIRROR_MAX = int(CONFIG.get("mirror_max_per_run", 6))
+BREAKING_MIN = int(CONFIG.get("breaking_min_score", 6))
 STATE_FILE = os.path.join(HERE, "state.json")
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 UA = {"User-Agent": "Mozilla/5.0 (newsbot)"}
@@ -172,10 +173,10 @@ def telegram(method, params):
     return False
 
 
-def send_photo(path, caption):
+def send_photo(path, caption, extra_html=""):
     boundary = "----newsbot" + str(int(time.time() * 1000))
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-             for k, v in (("chat_id", CHANNEL), ("caption", alerts.to_html(caption)), ("parse_mode", "HTML"))]
+             for k, v in (("chat_id", CHANNEL), ("caption", alerts.to_html(caption) + extra_html), ("parse_mode", "HTML"))]
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="chart.png"\r\n'
                  f'Content-Type: image/png\r\n\r\n'.encode() + open(path, "rb").read() + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
@@ -189,25 +190,28 @@ def send_photo(path, caption):
         return False
 
 
-def send(text, media=True):
+def send(text, media=True, source=None):
     """Post a short alert. Strong-mood news gets a matching reaction GIF; news
     about a stock, Bitcoin or an index gets our own 30-day price chart;
     otherwise text only. Never a link."""
     text = alerts.with_mood(text)
+    link_html = ""
+    if source and source[1] and not source[1].startswith("https://t.me/"):
+        link_html = f'\n\nSource: <a href="{html.escape(source[1])}">{html.escape(source[0])}</a>'
     if media and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
         if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
-                                              "caption": alerts.to_html(text), "parse_mode": "HTML"}):
+                                              "caption": alerts.to_html(text) + link_html, "parse_mode": "HTML"}):
             return True
     syms = verify.assets_in(alerts.clean(text)) if media else []
     if syms and len(text) <= 1000:
         path = os.path.join(HERE, "chart.png")
         try:
-            if charts.price_chart(syms[0], path) and send_photo(path, text):
+            if charts.price_chart(syms[0], path) and send_photo(path, text, link_html):
                 return True
         except Exception as e:
             log("chart failed, sending text:", e)
-    return telegram("sendMessage", {"chat_id": CHANNEL, "text": alerts.to_html(text), "parse_mode": "HTML",
+    return telegram("sendMessage", {"chat_id": CHANNEL, "text": alerts.to_html(text) + link_html, "parse_mode": "HTML",
                                     "disable_web_page_preview": "true"})
 
 
@@ -306,6 +310,9 @@ def run_once(seen, first_run, preview=False):
             continue
         if any(alerts.same_story(item["title"], t) for t in state["recent"]):
             continue
+        if alerts.is_advice(item.get("full") or item["title"]):
+            log("skipped (mirror reads like advice):", item["title"][:100])
+            continue
         mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
@@ -329,7 +336,10 @@ def run_once(seen, first_run, preview=False):
             text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(plain_text))
             print(f"[score {sc}, {feed['name']}, {how}]\n{alerts.with_mood(text)}\n")
         return
-    room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"]))
+    # Breaking alerts share a 2-a-day budget with market-move and data posts
+    # (Ken's spec); only the strongest stories qualify.
+    chosen = [c for c in chosen if c[0] >= BREAKING_MIN and not alerts.is_advice(c[1]["title"])]
+    room = max(0, min(MAX_POSTS, DAILY_LIMIT - state["count"], alerts.breaking_room(state)))
     if len(chosen) > room:
         log(f"{len(chosen)} alerts qualify, posting {room} (limits: {MAX_POSTS}/run, {DAILY_LIMIT}/day)")
     posted = 0
@@ -344,7 +354,8 @@ def run_once(seen, first_run, preview=False):
         # the price line must be about what the post says, so it's read from the
         # rewritten text (a stray word like "gold" in the original can't sneak in)
         text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(plain_text))
-        if send(text):
+        if send(text, source=(feed["name"], item.get("link", ""))):
+            alerts.use_breaking(state)
             posted += 1
             log("posted:", text)
             state["count"] += 1

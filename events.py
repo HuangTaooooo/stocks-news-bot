@@ -164,6 +164,8 @@ def due_posts(now_utc, st):
     today_et = now_et.date().isoformat()
     done = set(st.get("events_done", []))
 
+    if not CAL.get("legacy_calendar_posts", False):
+        return data_posts(now_utc, st, posts)  # calendar + reminders are now in the scheduled briefs
     # 1. Monday 8 AM Singapore: this week's calendar
     monday = (now_sg - timedelta(days=now_sg.weekday())).date()
     key = f"week:{monday}"
@@ -192,6 +194,13 @@ def due_posts(now_utc, st):
             when = "tonight" if release_sg.date() == now_sg.date() and release_sg.hour >= 18 else release_sg.strftime("%a")
             posts.append((key, f"⏰ REMINDER: {label} is out {when} at {release_sg:%-I:%M %p} Singapore time."))
 
+    return data_posts(now_utc, st, posts)
+
+
+def data_posts(now_utc, st, posts):
+    now_et = now_utc.astimezone(ET)
+    today_et = now_et.date().isoformat()
+    done = set(st.get("events_done", []))
     # 3. CPI / jobs numbers, from 8:30 to 11:00 ET on release day, a few tries only
     for kind, fn in (("cpi", cpi_message), ("jobs", jobs_message)):
         for d, ref in CAL[kind]:
@@ -246,10 +255,18 @@ def main():
     posts = due_posts(now, st)
     if posts:
         import newsbot  # reuse its Telegram sending (bold label, charts, GIFs)
+        import alerts
         for key, text in posts:
             media = key.startswith("data:")  # numbers can get a GIF; calendar posts stay text
-            if newsbot.send(text, media=media):
+            if key.startswith("data:") and not alerts.breaking_room(st):
+                log("data post skipped, today's 2 breaking posts are used (it goes in the US Open brief):", key)
+                st.setdefault("events_done", []).append(key)
+                continue
+            src = ("BLS", "https://www.bls.gov/news.release/" + ("cpi.nr0.htm" if ":cpi:" in key else "empsit.nr0.htm"))
+            if newsbot.send(text, media=media, source=src if key.startswith("data:") else None):
                 log("posted event:", key)
+                if key.startswith("data:"):
+                    alerts.use_breaking(st)
                 st.setdefault("events_done", []).append(key)
                 if key.startswith("data:"):  # news sites' takes on the same numbers don't post again
                     st.setdefault("topics", {})["jobs" if ":jobs:" in key else "inflation"] = time.time()
