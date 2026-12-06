@@ -36,6 +36,7 @@ jobs:
           end=$((SECONDS + 50*60))
           while [ $SECONDS -lt $end ]; do
             python3 newsbot.py --once || echo "check failed, continuing"
+            python3 releases.py || echo "release check failed, continuing"
             python3 briefs.py || echo "briefs failed, continuing"
             python3 events.py || echo "calendar failed, continuing"
             python3 moves.py || echo "move check failed, continuing"

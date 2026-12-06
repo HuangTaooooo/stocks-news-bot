@@ -309,7 +309,35 @@ def render(flag, head, bullets, why, sources, asof, disclaimer=False):
     return "\n".join(lines)
 
 
+RELEASED = []  # key events that came out since the last brief (filled by releases.py)
+
+
+def add_released(facts, bullets, sources, us_only=None):
+    """Key events (Ken's list) released since the last brief go first."""
+    try:
+        st = json.load(open(STATE_FILE))
+    except Exception:
+        return
+    for r in st.get("released", []):
+        if r.get("briefed"):
+            continue
+        if us_only is not None and r["label"].startswith("🇺🇸") != us_only:
+            continue
+        facts.insert(0, f"KEY EVENT just released, cover it first. {r['label']}: {r['title']} ({r['source']})")
+        bullets.insert(0, f"{r['label'][2:].strip()}: {r['title']}")
+        sources.insert(0, (r["source"], r["link"]))
+        RELEASED.append(r["title"])
+
+
+def mark_briefed(st):
+    for r in st.get("released", []):
+        if r["title"] in RELEASED:
+            r["briefed"] = True
+
+
 def compose(kind, flag, facts, fallback_head, fallback_bullets, sources, asof, disclaimer=False):
+    add_released(facts, fallback_bullets, sources,
+                 us_only={"usopen": True, "midday": False, "sgclose": False}.get(kind))
     data_text = "\n".join(facts)
     w = ai_write(kind, data_text)
     if w:
@@ -537,6 +565,7 @@ def main():
             if not ok:
                 raise RuntimeError("Telegram refused the post")
             log("posted brief:", key)
+            mark_briefed(st)
             st.setdefault("briefs_done", []).append(key)
         except Exception as e:
             err = traceback.format_exc()

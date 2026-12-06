@@ -49,10 +49,22 @@ def events_between(start, end):
     for d, month in CAL["cpi"]:
         out.append((d, "08:30", "cpi", f"🇺🇸 CPI inflation ({month[:3]})"))
     for d, month in CAL["jobs"]:
-        out.append((d, "08:30", "jobs", f"🇺🇸 Jobs report ({month[:3]})"))
+        out.append((d, "08:30", "jobs", f"🇺🇸 Jobs report: payrolls + unemployment ({month[:3]})"))
     for d in CAL["fomc"]:
-        out.append((d, "14:00", "fomc", "🇺🇸 Fed interest rate decision"))
+        out.append((d, "14:00", "fomc", "🇺🇸 Fed rate decision + Powell press conference"))
+    for kind, ev in CAL.get("extra", {}).items():
+        for d, ref in ev["dates"]:
+            label = ev["label"] + (f" ({ref})" if ref else "")
+            if ev.get("tz") == "SG":  # store everything as ET so sg_time() works the same
+                h, m = map(int, ev["time"].split(":"))
+                t = datetime.fromisoformat(d).replace(hour=h, minute=m, tzinfo=SG).astimezone(ET)
+                out.append((t.date().isoformat(), t.strftime("%H:%M"), kind, label))
+            else:
+                out.append((d, ev["time"], kind, label))
     return sorted(e for e in out if start <= e[0] <= end)
+
+
+MAG7 = ["NVDA", "AAPL", "MSFT", "AMZN", "GOOGL", "GOOG", "META", "TSLA"]
 
 
 def big_earnings(day):
@@ -73,7 +85,8 @@ def big_earnings(day):
         if cap >= CAL.get("earnings_min_market_cap", 1e11):
             when = {"time-pre-market": "before the open", "time-after-hours": "after the close"}.get(row.get("time"), "")
             out.append((cap, row.get("symbol", ""), row.get("name", ""), when))
-    return sorted(out, reverse=True)
+    # Magnificent 7 first (Ken's list), then other giants by size
+    return sorted(out, key=lambda r: (r[1] not in MAG7, -r[0]))
 
 
 # ---------- BLS data ----------
