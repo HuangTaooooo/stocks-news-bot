@@ -17,3 +17,4 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - run: python3 events.py --preview
       - run: python3 moves.py --preview
+      - run: python3 tools/tg_debug.py
