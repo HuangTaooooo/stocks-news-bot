@@ -111,13 +111,17 @@ def tech_moves(st, today):
             avg = sum(m[3] for m in hit) / len(hit)
             level = "big" if abs(avg) >= 5 else "sharp"
             key = f"move:bigtech:{today}:{direction}:{level}"
-            if key not in done:
+            last = st.get("move_last", {}).get("bigtech")
+            repeat = last and time.time() - last["ts"] < REPEAT_HOURS * 3600 and last["down"] == (direction < 0) \
+                and not (level == "big" and last.get("level") == "sharp")
+            if key not in done and not repeat:
                 if direction < 0:
                     head = "🇺🇸 Tech stocks are crashing." if level == "big" else "🇺🇸 Tech stocks are falling sharply."
                 else:
                     head = "🇺🇸 Tech stocks are soaring." if level == "big" else "🇺🇸 Tech stocks are surging."
                 lines = "\n".join(f"${m[0]} {m[3]:+.1f}%" for m in hit[:6])
-                posts.append((abs(avg) / 3 + 1, key, f"JUST IN: {head}\n\n{lines}"))
+                posts.append((abs(avg) / 3 + 1, key, f"JUST IN: {head}\n\n{lines}",
+                              {"sym": "bigtech", "price": 1.0, "down": direction < 0, "level": level}))
     for sym, name, price, pct in moves:
         lvl = None
         for l in SINGLE_LEVELS:
@@ -127,15 +131,30 @@ def tech_moves(st, today):
         if lvl is None:
             continue
         key = f"move:{sym}:{today}:{lvl}"
-        if key in done:
+        if key in done or not is_new(st, sym, price, pct < 0, 5.0):
             continue
         big = abs(lvl) >= 12
         verb = ("crashes" if big else "plunges") if pct < 0 else ("skyrockets" if big else "soars")
-        posts.append((abs(pct) / 7, key, f"JUST IN: 🇺🇸 {name} stock {verb} {pct:+.1f}% today.\n\n${sym} is at ${price:,.2f}."))
+        posts.append((abs(pct) / 7, key, f"JUST IN: 🇺🇸 {name} stock {verb} {pct:+.1f}% today.\n\n${sym} is at ${price:,.2f}.",
+                      {"sym": sym, "price": price, "down": pct < 0}))
     return posts
 
 
 BTC_STEP = 5.0  # percent
+REPEAT_HOURS = 48
+
+
+def is_new(st, sym, price, down, step):
+    """Ken's rule: no repeat posts about the same move. Within 48h of our last
+    alert on a symbol, a move the same way only posts again once the price has
+    gone a further `step`% beyond the price we last reported (e.g. Bitcoin
+    reported at $45k: $44.9k the next day stays quiet). A move the other way
+    is new news (a rebound after a crash)."""
+    last = st.get("move_last", {}).get(sym)
+    if not last or time.time() - last["ts"] > REPEAT_HOURS * 3600 or last["down"] != down:
+        return True
+    change = (price / last["price"] - 1) * 100
+    return change <= -step if down else change >= step
 
 
 def btc_move(st):
@@ -152,8 +171,10 @@ def btc_move(st):
         return []
     if pct is None:
         return []
-    last = st.get("btc_last") or {}
-    if last and time.time() - last.get("ts", 0) < 48 * 3600:
+    if "BTC-USD" not in st.get("move_last", {}) and st.get("btc_last"):
+        st.setdefault("move_last", {})["BTC-USD"] = dict(st["btc_last"], down=st["btc_last"].get("down", True))
+    last = st.get("move_last", {}).get("BTC-USD") or {}
+    if last and time.time() - last.get("ts", 0) < REPEAT_HOURS * 3600:
         down = last.get("down", True)
         change = (price / last["price"] - 1) * 100
         hit = change <= -BTC_STEP if down else change >= BTC_STEP
@@ -172,7 +193,8 @@ def btc_move(st):
     verb = ("is crashing" if big else "drops sharply") if down else ("is surging" if big else "jumps")
     line = f"{'down' if pct < 0 else 'up'} {pct:+.1f}% in 24 hours" if (pct < 0) == down else "extending its move"
     text = f"JUST IN: 🪙 Bitcoin {verb}, {line}.\n\nIt's at ${price:,.0f}."
-    return [(abs(pct) / BTC_STEP, f"move:BTC-USD:{int(time.time())}", text, (price, down))]
+    return [(abs(pct) / BTC_STEP, f"move:BTC-USD:{int(time.time())}", text,
+             {"sym": "BTC-USD", "price": price, "down": down})]
 
 
 def due(st, today):
@@ -208,11 +230,18 @@ def due(st, today):
         key = f"move:{sym}:{day}:{hit}"
         if key in st.get("events_done", []):
             continue
+        if sym == "^VIX":
+            last = st.get("move_last", {}).get(sym)
+            if last and time.time() - last["ts"] < REPEAT_HOURS * 3600 and last.get("level", 0) >= hit:
+                continue  # already told readers fear is above this level
+        elif not is_new(st, sym, price, pct < 0, min(abs(l) for l in levels if (l < 0) == (pct < 0))):
+            continue  # same move we already posted (e.g. still down ~2% the next day)
         # rank: how far past its first alert level this move is
         size = price / levels[0] if sym == "^VIX" else abs(pct) / min(abs(l) for l in levels if (l < 0) == (pct < 0))
-        posts.append((size, key, message(sym, name, flag, pct, price, hit)))
+        posts.append((size, key, message(sym, name, flag, pct, price, hit),
+                      {"sym": sym, "price": price, "down": pct < 0, "level": hit}))
     posts += tech_moves(st, today)
-    posts = [p + (None,) for p in posts] + btc_move(st)
+    posts += btc_move(st)
     posts.sort(key=lambda p: -p[0])
     return posts
 
@@ -240,13 +269,13 @@ def main():
     if posts:
         import newsbot
         # Only the biggest move per run, so a sell-off is one post, not five
-        _, key, text, btc_price = posts[0]
+        _, key, text, meta = posts[0]
         if newsbot.send(text):
             log("posted move:", key)
-            # mark this and any smaller level for the same symbol as done
-            st.setdefault("events_done", []).extend(k for _, k, _, p in posts if p is None)
-            if btc_price is not None:
-                st["btc_last"] = {"price": btc_price[0], "down": btc_price[1], "ts": time.time()}
+            # one post per check: the other moves seen now are marked done for today
+            st.setdefault("events_done", []).extend(k for _, k, _, m in posts if m["sym"] != "BTC-USD")
+            st.setdefault("move_last", {})[meta["sym"]] = dict(meta, ts=time.time())
+            if meta["sym"] == "BTC-USD":
                 st.pop("btc_pending", None)
                 # news sites and the mirrored channel won't repeat it for 4 hours
                 st.setdefault("topics", {})["bitcoin"] = time.time()
