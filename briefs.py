@@ -112,8 +112,12 @@ def week_change(sym):
     return q
 
 
+CLICKBAIT = (r"^(why|how|what|is|are|can|will|should)\b|\?|here'?s (why|what)|should you|no-brainer|"
+             r"do this now|what to (know|watch|expect)|\bpodcast\b|\bvideo\b|\bopinion\b|millionaire|retire|passive income")
+
+
 def headlines(group, hours=18, limit=12):
-    import newsbot
+    import newsbot, alerts
     out = []
     cutoff = time.time() - hours * 3600
     for name, url in SOURCES[group]:
@@ -127,9 +131,15 @@ def headlines(group, hours=18, limit=12):
             if ts and ts < cutoff:
                 continue
             title = re.sub(r"\s+-\s+[^-]{3,40}$", "", it["title"]).strip() if url.startswith(GN) else it["title"]
-            out.append({"source": name, "title": title, "link": it.get("link", ""), "ts": ts or time.time()})
+            link = it.get("link", "")
+            if re.search(r"fool\.com|motley|seekingalpha|zacks|investorplace|benzinga|247wallst|insidermonkey", link + title, re.I):
+                continue  # opinion / stock-picking sites
+            if re.search(CLICKBAIT, title, re.I) or alerts.is_advice(title):
+                continue
+            if group == "sg" and name not in OFFICIAL and not alerts.in_focus(title):
+                continue  # regional stories with no Singapore or US angle
+            out.append({"source": name, "title": title, "link": link, "ts": ts or time.time()})
     seen, uniq = [], []
-    import alerts
     for h in sorted(out, key=lambda h: -h["ts"]):
         if not any(alerts.same_story(h["title"], s) for s in seen):
             seen.append(h["title"]); uniq.append(h)
@@ -209,6 +219,7 @@ forecast or signal. If DATA quotes analysts, say who said what ("Analysts at X r
 Reply with JSON only: {"headline": "...", "bullets": ["...", ...], "why": "..."}
 - headline: max 12 words, no emoji (the flag is added for you).
 - bullets: 3 to 6, each one line (max 22 words), the most useful facts first.
+- Say "flat" for a change that rounds to 0.0%. Write % as "%".
 - why: ONE sentence on why it matters to a Singapore investor (e.g. USD/SGD and US holdings, Fed rates and SG REITs, bank dividends). Only use facts from DATA.""",
  "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason), the SG mood before the open (US futures, STI last close), USD/SGD, and today's key events.",
  "midday": "POST TYPE: 12:30 PM SG Midday. Cover the STI at midday, notable SG company news, and any REIT, bank or T-bill/SSB news.",
@@ -234,13 +245,18 @@ def ai_write(kind, data_text):
             "model": model, "temperature": 0.2, "max_tokens": 3000, "reasoning_effort": "low",
             "messages": body_msgs}).encode(), headers={"Authorization": f"Bearer {plain.TOKEN}",
                                                        "Content-Type": "application/json"})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                out = json.load(r)["choices"][0]["message"]["content"]
-            res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
+        res = None
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    out = json.load(r)["choices"][0]["message"]["content"]
+                res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
+                break
+            except Exception as e:
+                log("AI write failed:", model, str(e)[:120])
+                time.sleep(5 * (attempt + 1))
+        if res:
             break
-        except Exception as e:
-            log("AI write failed:", model, str(e)[:120])
     else:
         return None
     allowed = numbers(data_text)
