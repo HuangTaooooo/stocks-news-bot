@@ -130,15 +130,18 @@ def headlines(group, hours=18, limit=12):
             ts = parse_date(it.get("date", ""))
             if ts and ts < cutoff:
                 continue
-            title = re.sub(r"\s+-\s+[^-]{3,40}$", "", it["title"]).strip() if url.startswith(GN) else it["title"]
+            title, src = it["title"], name
+            m = re.search(r"\s+-\s+([^-]{3,40})$", title) if url.startswith(GN) else None
+            if m:  # Google News: name the real publisher, not our search
+                title, src = title[:m.start()].strip(), m.group(1).strip()
             link = it.get("link", "")
             if re.search(r"fool\.com|motley|seekingalpha|zacks|investorplace|benzinga|247wallst|insidermonkey", link + title, re.I):
                 continue  # opinion / stock-picking sites
             if re.search(CLICKBAIT, title, re.I) or alerts.is_advice(title):
                 continue
-            if group == "sg" and name not in OFFICIAL and not alerts.in_focus(title):
+            if group == "sg" and src not in ("Monetary Authority of Singapore", "MAS", "CPF Board") and not alerts.in_focus(title):
                 continue  # regional stories with no Singapore or US angle
-            out.append({"source": name, "title": title, "link": link, "ts": ts or time.time()})
+            out.append({"source": src, "title": title, "link": link, "ts": ts or time.time()})
     seen, uniq = [], []
     for h in sorted(out, key=lambda h: -h["ts"]):
         if not any(alerts.same_story(h["title"], s) for s in seen):
