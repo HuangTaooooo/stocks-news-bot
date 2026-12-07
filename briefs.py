@@ -300,11 +300,15 @@ SHORT = {"CapitaLand Integrated Commercial Trust": "CICT", "CapitaLand Ascendas 
          "Yangzijiang Shipbuilding": "Yangzijiang", "Hongkong Land": "HK Land", "Genting Singapore": "Genting SG"}
 
 
-def render(flag, head, bullets, why, sources, asof, disclaimer=False, movers=None):
+LABELS = {"morning": "☀️ SG MARKET OPEN (before 9 AM)", "midday": "🕛 SG MIDDAY",
+          "sgclose": "🔔 SG MARKET CLOSE", "usopen": "🇺🇸 US MARKET OPEN", "weekly": "📅 WEEKLY WRAP"}
+
+
+def render(flag, head, bullets, why, sources, asof, disclaimer=False, movers=None, label=""):
     """Ken's layout: headline, index block, movers one per line (green
     gainers first, then red losers), lightbulb line."""
     e = lambda s: html.escape(s, quote=False)
-    lines = [f"<b>{flag} {e(head)}</b>", ""]
+    lines = ([f"<b>{e(label)}</b>"] if label else []) + [f"<b>{flag} {e(head)}</b>", ""]
     for b in bullets[:5]:
         m = re.match(r"(.+?) ([+-]\d+\.\d%) (to .+|this week)$", b)
         if b.startswith("Next week: "):
@@ -377,7 +381,7 @@ def compose(kind, flag, facts, fallback_head, fallback_bullets, sources, asof, d
         head, _, why = w
     else:
         head, why = fallback_head, ""
-    return render(flag, head, bullets, why, sources, asof, disclaimer, movers=movers)
+    return render(flag, head, bullets, why, sources, asof, disclaimer, movers=movers, label=LABELS.get(kind, ""))
 
 
 # ---------------- the briefs ----------------
