@@ -134,6 +134,10 @@ def headlines(group, hours=18, limit=12):
             m = re.search(r"\s+-\s+([^-]{3,40})$", title) if url.startswith(GN) else None
             if m:  # Google News: name the real publisher, not our search
                 title, src = title[:m.start()].strip(), m.group(1).strip()
+            if url.startswith(GN):
+                import releases
+                if not releases.REPUTABLE.search(src):
+                    continue  # only well-known outlets and official sources
             link = it.get("link", "")
             if re.search(r"fool\.com|motley|seekingalpha|zacks|investorplace|benzinga|247wallst|insidermonkey", link + title, re.I):
                 continue  # opinion / stock-picking sites
