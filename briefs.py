@@ -220,15 +220,15 @@ Plain English a beginner understands, our own words (never copy a headline word 
 Facts only: NEVER use buy, sell, hold, accumulate, target price, undervalued, outperform, or any advice,
 forecast or signal. If DATA quotes analysts, say who said what ("Analysts at X raised their target"), never that a stock is a buy.
 Reply with JSON only: {"headline": "...", "bullets": ["...", ...], "why": "..."}
-- headline: max 12 words, no emoji (the flag is added for you).
-- bullets: 3 to 6, each one line (max 22 words), the most useful facts first.
+- headline: max 8 words, no emoji (the flag is added for you).
+- bullets: 3 to 4, SHORT: max 10 words each, like a news ticker (e.g. "S&P 500 -1.5% to 7,297"). Most important first. Cut filler words.
 - Say "flat" for a change that rounds to 0.0%. Write % as "%".
-- why: ONE sentence on why it matters to a Singapore investor (e.g. USD/SGD and US holdings, Fed rates and SG REITs, bank dividends). Only use facts from DATA.""",
+- why: ONE short sentence (max 15 words) on why it matters to a Singapore investor (e.g. USD/SGD and US holdings, Fed rates and SG REITs, bank dividends). Only use facts from DATA.""",
  "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason), the SG mood before the open (US futures, STI last close), USD/SGD, and today's key events.",
  "midday": "POST TYPE: 12:30 PM SG Midday. Cover the STI at midday, notable SG company news, and any REIT, bank or T-bill/SSB news.",
  "sgclose": "POST TYPE: 5:30 PM SG Close. Cover the STI close, the top 3 gainers and losers with reasons (only if DATA has one), and the SG headlines that matter.",
  "usopen": "POST TYPE: US Open, 15 minutes after the bell. Cover the opening move of the S&P 500, Nasdaq and Dow, the biggest early movers, and any US data released today.",
- "weekly": "POST TYPE: Saturday Weekly Wrap. Cover the week for the STI, S&P 500 and Nasdaq (weekly % in DATA), the week's biggest stories, then next week's calendar. Up to 6 bullets.",
+ "weekly": "POST TYPE: Saturday Weekly Wrap. Cover the week for the STI, S&P 500 and Nasdaq (weekly % in DATA), the week's biggest stories, then next week's key dates. Max 5 bullets.",
 }
 
 
@@ -264,7 +264,7 @@ def ai_write(kind, data_text):
         return None
     allowed = numbers(data_text)
     bullets = []
-    for b in res.get("bullets", [])[:6]:
+    for b in res.get("bullets", [])[:5]:
         b = b.strip().lstrip("•-* ").strip()
         if not b:
             continue
@@ -293,17 +293,16 @@ def pct(x):
 def render(flag, head, bullets, why, sources, asof, disclaimer=False):
     e = lambda s: html.escape(s, quote=False)
     lines = [f"<b>{flag} {e(head)}</b>", ""]
-    lines += [f"• {e(b)}" for b in bullets[:6]]
+    lines += [f"• {e(b)}" for b in bullets[:5]]
     if why:
-        lines += ["", f"<i>Why it matters:</i> {e(why)}"]
-    if asof:
-        lines += ["", f"<i>{e(asof)}</i>"]
+        lines += ["", f"💡 {e(why)}"]
     links = []
     for name, link in sources:
         if link and name not in [n for n, _ in links]:
             links.append((name, link))
-    if links:
-        lines += ["", "Sources: " + " · ".join(f'<a href="{html.escape(l)}">{e(n)}</a>' for n, l in links[:5])]
+    foot = " · ".join(f'<a href="{html.escape(l)}">{e(n)}</a>' for n, l in links[:3])
+    if asof or foot:
+        lines += ["", f"<i>{e(asof)}</i>" + (" | " + foot if foot else "")]
     if disclaimer:
         lines += ["", e(DISCLAIMER)]
     return "\n".join(lines)
@@ -400,8 +399,8 @@ def morning():
     for h in heads[:8]:
         facts.append(f"Headline ({h['source']}): {h['title']}")
     srcs += [(h["source"], h["link"]) for h in heads[:3]]
-    asof = f"Prices as of {now.strftime('%-I:%M %p')} SGT. US figures are the overnight close."
-    return compose("morning", "🇺🇸🇸🇬", facts, "Morning Brief", bullets[:6], srcs, asof)
+    asof = f"As of {now.strftime('%-I:%M %p')} SGT"
+    return compose("morning", "🇺🇸🇸🇬", facts, "Morning Brief", bullets[:4], srcs, asof)
 
 
 def sg_post(kind):
@@ -438,9 +437,9 @@ def sg_post(kind):
         srcs.append((h["source"], h["link"]))
         if len(bullets) < 5:
             bullets.append(h["title"])
-    asof = f"Prices as of {now.strftime('%-I:%M %p')} SGT."
+    asof = f"As of {now.strftime('%-I:%M %p')} SGT"
     head = "SG Midday" if kind == "midday" else "SG Close"
-    return compose(kind, "🇸🇬", facts, head, bullets[:6], srcs, asof)
+    return compose(kind, "🇸🇬", facts, head, bullets[:4], srcs, asof)
 
 
 def usopen():
@@ -463,8 +462,8 @@ def usopen():
     srcs += [(h["source"], h["link"]) for h in heads[:3]]
     for h in heads[:2]:
         bullets.append(h["title"])
-    asof = f"Prices as of {now.strftime('%-I:%M %p')} SGT (about 15 minutes into US trading)."
-    return compose("usopen", "🇺🇸", facts, "US Open", bullets[:6], srcs, asof)
+    asof = f"As of {now.strftime('%-I:%M %p')} SGT"
+    return compose("usopen", "🇺🇸", facts, "US Open", bullets[:4], srcs, asof)
 
 
 def weekly():
@@ -490,8 +489,8 @@ def weekly():
     if ev:
         facts.append("Next week's calendar: " + "; ".join(ev))
         bullets.append("Next week: " + "; ".join(ev[:4]))
-    asof = f"Weekly figures as of the Friday close. Times are SGT."
-    return compose("weekly", "🇸🇬🇺🇸", facts, "Weekly Wrap", bullets[:6], srcs, asof, disclaimer=True)
+    asof = "As of Friday's close. Times SGT"
+    return compose("weekly", "🇸🇬🇺🇸", facts, "Weekly Wrap", bullets[:4], srcs, asof, disclaimer=True)
 
 
 BUILD = {"morning": morning, "midday": lambda: sg_post("midday"), "sgclose": lambda: sg_post("sgclose"),
