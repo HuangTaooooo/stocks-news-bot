@@ -307,6 +307,9 @@ def render(flag, head, bullets, why, sources, asof, disclaimer=False, movers=Non
     lines = [f"<b>{flag} {e(head)}</b>", ""]
     for b in bullets[:5]:
         m = re.match(r"(.+?) ([+-]\d+\.\d%) (to .+|this week)$", b)
+        if b.startswith("Next week: "):
+            lines += ["", "📅 <b>Next week</b>"] + [e(x.strip().replace("🇺🇸 ", "").replace("🇸🇬 ", "")) for x in b[11:].split(";")]
+            continue
         lines.append(f"📊 <b>{e(m.group(1))}</b>  {m.group(2)}  ({e(m.group(3).replace('to ', ''))})" if m else f"📊 {e(b)}")
     if movers:
         ups = sorted([m for m in movers if m[1] >= 0], key=lambda m: -m[1])
