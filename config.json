@@ -70,8 +70,8 @@
       "yahoo.com"
     ]
   },
-  "daily_limit": 8,
+  "daily_limit": 30,
   "mirror_max_per_run": 6,
-  "breaking_per_day": 2,
+  "breaking_per_day": 100,
   "breaking_min_score": 6
 }
