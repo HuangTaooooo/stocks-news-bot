@@ -50,6 +50,8 @@ If POST, rewrite it as ONE short plain-English sentence (max 25 words) a beginne
 say what happened, using everyday words (e.g. "rout" -> "sell-off", "25 basis points" -> "0.25%").
 Keep company names, $TICKERS and numbers exactly. Do NOT add any fact, number, name or reason that is not in the headline.
 No emoji, no hashtags, no links, no "JUST IN".
+Never keep vague teaser wording ("its next one", "this could", "here's why"). If the headline is a teaser that
+does not clearly say what happened, SKIP it.
 
 Reply with JSON only: {"post": true or false, "text": "..."}"""
 

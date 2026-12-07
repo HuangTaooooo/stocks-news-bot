@@ -95,7 +95,8 @@ def quote(sym):
         if len(closes) >= 2:
             prev = closes[-2]
         q = {"price": price, "pct": (price / prev - 1) * 100 if prev else None,
-             "low52": meta.get("fiftyTwoWeekLow"), "high52": meta.get("fiftyTwoWeekHigh")}
+             "low52": meta.get("fiftyTwoWeekLow"), "high52": meta.get("fiftyTwoWeekHigh"),
+             "time": meta.get("regularMarketTime", 0), "tz": meta.get("exchangeTimezoneName", "UTC")}
     except Exception as e:
         log("verify: no price for", sym, e)
     _price_cache[sym] = q
@@ -247,7 +248,22 @@ def context_line(title):
     move = "up" if q["pct"] >= 0 else "down"
     cur = "S$" if sym.endswith(".SI") else "" if sym.startswith("^") else "$"
     price = f"{cur}{q['price']:,.2f}" if q["price"] < 100000 else f"{cur}{q['price']:,.0f}"
-    line = f"{name} is {move} {q['pct']:+.1f}% today at {price}"
+    # Only say "today" if that market traded today (its local date). Otherwise
+    # name the day of the last close, so Friday's move isn't called today's.
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    try:
+        tz = ZoneInfo(q.get("tz") or "UTC")
+        last = datetime.fromtimestamp(q.get("time") or 0, tz)
+        live = last.date() == datetime.now(tz).date() or sym in ("BTC-USD", "ETH-USD")
+    except Exception:
+        live, last = False, None
+    if live:
+        line = f"{name} is {move} {q['pct']:+.1f}% today at {price}"
+    elif last:
+        line = f"{name} closed {move} {q['pct']:+.1f}% on {last.strftime('%A')} at {price}"
+    else:
+        return ""
     if q.get("low52") and q["price"] <= q["low52"] * 1.02:
         line += ", near its lowest level in a year"
     elif q.get("high52") and q["price"] >= q["high52"] * 0.98:
