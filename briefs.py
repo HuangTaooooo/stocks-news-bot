@@ -293,10 +293,27 @@ def pct(x):
     return f"{x:+.1f}%"
 
 
-def render(flag, head, bullets, why, sources, asof, disclaimer=False):
+SHORT = {"CapitaLand Integrated Commercial Trust": "CICT", "CapitaLand Ascendas REIT": "CLAR",
+         "CapitaLand Investment": "CapitaLand Inv", "Mapletree Pan Asia Commercial Trust": "Mapletree PanAsia",
+         "Mapletree Logistics Trust": "Mapletree Logistics", "Mapletree Industrial Trust": "Mapletree Industrial",
+         "Frasers Centrepoint Trust": "Frasers Centrepoint", "Frasers Logistics & Commercial Trust": "Frasers L&C Trust",
+         "Yangzijiang Shipbuilding": "Yangzijiang", "Hongkong Land": "HK Land", "Genting Singapore": "Genting SG"}
+
+
+def render(flag, head, bullets, why, sources, asof, disclaimer=False, movers=None):
+    """Ken's layout: headline, index block, movers one per line (green
+    gainers first, then red losers), lightbulb line."""
     e = lambda s: html.escape(s, quote=False)
     lines = [f"<b>{flag} {e(head)}</b>", ""]
-    lines += [f"• {e(b)}" for b in bullets[:5]]
+    for b in bullets[:5]:
+        m = re.match(r"(.+?) ([+-]\d+\.\d%) (to .+|this week)$", b)
+        lines.append(f"📊 <b>{e(m.group(1))}</b>  {m.group(2)}  ({e(m.group(3).replace('to ', ''))})" if m else f"📊 {e(b)}")
+    if movers:
+        ups = sorted([m for m in movers if m[1] >= 0], key=lambda m: -m[1])
+        downs = sorted([m for m in movers if m[1] < 0], key=lambda m: m[1])
+        lines.append("")
+        for name, p in ups + downs:
+            lines.append(f"{'🟢' if p >= 0 else '🔴'} {e(SHORT.get(name, name))}  {p:+.1f}%")
     if why:
         lines += ["", f"💡 {e(why)}"]
     links = []
@@ -341,17 +358,23 @@ def compose(kind, flag, facts, fallback_head, fallback_bullets, sources, asof, d
     w = ai_write(kind, data_text)
     # Ken: index lines only, no movers or headline bullets
     bullets = INDEX_LINES.pop(kind, [])
-    if kind != "weekly":  # Ken: index lines, then one movers line
-        mv = [b for b in fallback_bullets if re.match(r"(Big movers|Early movers|Movers|Top gainers|Top losers): ", b)]
-        if kind == "sgclose" and len(mv) >= 2:
-            bullets.append("▲ " + mv[0].split(": ", 1)[1].split(", ")[0] + "  ▼ " + mv[1].split(": ", 1)[1].split(", ")[0])
-        elif mv:
-            bullets.append(mv[0].split(": ", 1)[1])
+    movers = []
+    if kind != "weekly":  # Ken: index block, then movers one per line
+        for b in fallback_bullets:
+            if re.match(r"(Big movers|Early movers|Movers|Top gainers|Top losers): ", b):
+                for item in b.split(": ", 1)[1].split(", "):
+                    m = re.match(r"(.+) ([+-]\d+\.\d)%$", item.strip())
+                    if m and m.group(1) not in [x[0] for x in movers]:
+                        movers.append((m.group(1), float(m.group(2))))
+        if kind == "sgclose":  # top 2 gainers and top 2 losers
+            movers = sorted([m for m in movers if m[1] >= 0], key=lambda m: -m[1])[:2] + \
+                     sorted([m for m in movers if m[1] < 0], key=lambda m: m[1])[:2]
+        movers = movers[:4]
     if w:
         head, _, why = w
     else:
         head, why = fallback_head, ""
-    return render(flag, head, bullets, why, sources, asof, disclaimer)
+    return render(flag, head, bullets, why, sources, asof, disclaimer, movers=movers)
 
 
 # ---------------- the briefs ----------------
@@ -381,7 +404,7 @@ def mover_lines(movers, heads, srcs, money="$"):
             f += f". Related headline ({r['source']}): {r['title']}"
             srcs.append((r["source"], r["link"]))
         facts.append(f)
-        bullets.append(f"{name} {pct(m['pct'])}")
+        bullets.append(f"{'$' + name if money == '$' and name == m['sym'] else name} {pct(m['pct'])}")
     return facts, bullets
 
 
