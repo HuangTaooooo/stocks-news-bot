@@ -303,9 +303,6 @@ def render(flag, head, bullets, why, sources, asof, disclaimer=False):
     for name, link in sources:
         if link and name not in [n for n, _ in links]:
             links.append((name, link))
-    foot = " · ".join(f'<a href="{html.escape(l)}">{e(n)}</a>' for n, l in links[:3])
-    if asof or foot:
-        lines += ["", f"<i>{e(asof)}</i>" + (" | " + foot if foot else "")]
     if disclaimer:
         lines += ["", e(DISCLAIMER)]
     return "\n".join(lines)
@@ -344,6 +341,12 @@ def compose(kind, flag, facts, fallback_head, fallback_bullets, sources, asof, d
     w = ai_write(kind, data_text)
     # Ken: index lines only, no movers or headline bullets
     bullets = INDEX_LINES.pop(kind, [])
+    if kind != "weekly":  # Ken: index lines, then one movers line
+        mv = [b for b in fallback_bullets if re.match(r"(Big movers|Early movers|Movers|Top gainers|Top losers): ", b)]
+        if kind == "sgclose" and len(mv) >= 2:
+            bullets.append("▲ " + mv[0].split(": ", 1)[1].split(", ")[0] + "  ▼ " + mv[1].split(": ", 1)[1].split(", ")[0])
+        elif mv:
+            bullets.append(mv[0].split(": ", 1)[1])
     if w:
         head, _, why = w
     else:
@@ -437,6 +440,8 @@ def sg_post(kind):
                 bullets.append(f"{title}: " + ", ".join(mb))
     else:
         mf, mb = mover_lines((up[:2] + down[:2]), heads, srcs, money="S$")
+        if mb:
+            bullets.append("Movers: " + ", ".join(mb))
         if mf:
             facts.append("Notable STI moves so far: " + " | ".join(mf))
     banks = [s for s in ("D05.SI", "O39.SI", "U11.SI")]
