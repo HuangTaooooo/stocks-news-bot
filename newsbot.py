@@ -298,7 +298,19 @@ def run_once(seen, first_run, preview=False):
         if not alerts.in_focus(item["title"]):
             log("skipped (not US/SG):", item["title"][:100])
             continue
+        body = item.get("full") or item["title"]
         ok, why = verify.fresh(item)
+        if ok and any(alerts.same_story(item["title"], t) for t in state["recent"]):
+            continue
+        # Satire / jokes (e.g. "inverse Cramer"): still posted, but labelled as a
+        # joke instead of JUST IN news, so readers don't take it as fact.
+        joke = alerts.looks_satire(body) or (ok and plain.is_satire(body) is True)
+        if ok and joke:
+            text = alerts.format_meme(body)
+            if text:
+                log("meme (satire, labelled as a joke):", item["title"][:100])
+                mirror_out.append((text, item))
+            continue
         if ok:
             ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
         if not ok:
@@ -313,7 +325,7 @@ def run_once(seen, first_run, preview=False):
         if alerts.is_advice(item.get("full") or item["title"]):
             log("skipped (mirror reads like advice):", item["title"][:100])
             continue
-        mirror_out.append((alerts.format_mirror(item.get("full") or item["title"]), item))
+        mirror_out.append((alerts.format_mirror(body), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
         for text, _ in mirror_out[:10]:

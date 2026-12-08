@@ -108,6 +108,32 @@ def judge(title):
     return True, text, "Gemini rewrite"
 
 
+SATIRE_PROMPT = """You check posts from a meme-heavy stock trading Telegram channel before we repost them.
+Answer whether the post is satire, a joke, a meme, sarcasm or a running gag rather than straight news.
+Examples of jokes: "inverse Cramer" posts (Jim Cramer says sell, so stocks go up), made-up quotes for laughs,
+exaggerated or absurd claims, posts mocking a person or company.
+Reply with JSON only: {"satire": true or false}"""
+
+
+def is_satire(text):
+    """True/False from Gemini; None if no key or the model failed."""
+    if not TOKEN:
+        return None
+    for model in MODELS:
+        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 500, "reasoning_effort": "low",
+                           "messages": [{"role": "system", "content": SATIRE_PROMPT},
+                                        {"role": "user", "content": text[:1500]}]}).encode()
+        req = urllib.request.Request(URL, data=body, headers={
+            "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            return bool(json.loads(re.search(r"\{.*\}", out, re.S).group(0)).get("satire"))
+        except Exception as e:
+            print("satire check failed:", model, str(e)[:120], file=sys.stderr)
+    return None
+
+
 if __name__ == "__main__":
     for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
         print(h, "=>", judge(h))

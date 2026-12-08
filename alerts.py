@@ -122,10 +122,33 @@ def format_mirror(text):
     return out if len(out) <= 700 else out[:697].rsplit(" ", 1)[0] + "..."
 
 
+# Satire / joke posts from mirrored channels (e.g. "inverse Cramer": when Jim
+# Cramer says sell, stocks go up). Ken 2026-12-08: still post them, but framed
+# clearly as a joke, never as JUST IN news.
+SATIRE = re.compile(r"\bcramer\b|\binverse\b|satire|satirical|parody|\bjoke\b|\bjk\b|\blol\b|\blmao\b|"
+                    r"\bmeme\b|😂|🤣|🤡|💀", re.I)
+MEME_LABEL = "😂 MEME (a joke, not real news):"
+
+
+def looks_satire(text):
+    return bool(SATIRE.search(text or ""))
+
+
+def format_meme(text):
+    """Same clean-up as format_mirror, but labelled as a joke."""
+    out = format_mirror(text)
+    if not out:
+        return ""
+    out = re.sub(r"^JUST IN:\s*", "", out)
+    return f"{MEME_LABEL} {out}"
+
+
 def to_html(text):
     """Telegram HTML: bold JUST IN label, everything else escaped."""
     import html as _html
     body = _html.escape(text, quote=False)
+    if body.startswith(MEME_LABEL):
+        return f"<b>{MEME_LABEL}</b>" + body[len(MEME_LABEL):]
     if re.match(r"^(📅|⏰)", body):  # calendar posts: bold the title line
         first, _, rest = body.partition("\n")
         return f"<b>{first}</b>" + (("\n" + rest) if rest else "")
@@ -206,7 +229,7 @@ def mood(text):
 def with_mood(text):
     """Puts the marker in front of a JUST IN alert. Calendar posts and
     reminders (📅 ⏰) stay as they are."""
-    if re.match(r"^(📅|⏰|🟢|🔴)", text):
+    if re.match(r"^(📅|⏰|🟢|🔴|😂)", text):
         return text
     m = mood(text)
     return f"{m} {text}" if m else text
