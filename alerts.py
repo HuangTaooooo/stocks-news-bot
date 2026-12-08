@@ -10,10 +10,9 @@ MIN_SCORE = 5
 
 WEIGHTS = [
     # big-picture market movers
-    (5, r"\bfed\b|\bfomc\b|powell|bessent|lagarde|ueda\b|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
+    (5, r"\bfed\b|\bfomc\b|powell|bessent|rate cuts?\b|rate hikes?\b|interest rates?|inflation|\bcpi\b|\bppi\b|"
         r"\bpce\b|jobs report|payrolls|unemployment|\bgdp\b|recession|treasury|bond yields?|treasury yields?|"
-        r"tariffs?|trade (war|deal)|sanctions|\becb\b|bank of (japan|england|canada)|"
-        r"\bboj\b|\bpboc\b|\bopec\b|debt ceiling|shutdown|stimulus|default|central bank|rate decision"),
+        r"tariffs?|trade (war|deal)|sanctions|\bopec\b|debt ceiling|shutdown|stimulus|default|central bank|rate decision"),
     (2, r"s&p 500|\bnasdaq\b|\bdow\b|bitcoin|\bcrypto|\bgold\b|\boil\b|crude|\bdollar\b|\byen\b|"
         r"record (high|low)|all-time (high|low)|sell-?off|\brally\b|plunges?|soars?|surges?|tumbles?|crash|"
         r"jumps?|sinks?|slumps?|spikes?"),
@@ -174,10 +173,31 @@ OTHER = (r"india|indian|rupee|sensex|nifty|thai|thailand|\bbot\b|indonesia|malay
          r"sweden|nordic|denmark|poland")
 
 
+# Too niche for the channel (Ken 2026-12-08, e.g. "Australian dollar dropped to
+# 85 Singapore cents after Australia's central bank kept rates steady"):
+# currency crosses and foreign central banks other than the Fed and MAS.
+# They still post if the same headline is about US/SG stocks or the Fed/MAS.
+NICHE = (r"australian dollar|aussie|\baud\b|kiwi|ringgit|rupiah|rupee|\byuan\b|renminbi|\byen\b|\bwon\b|baht|peso|"
+         r"\beuro\b|sterling|\bpound\b|swiss franc|loonie|singapore cents|(singapore|sing) dollar|singdollar|\bsgd\b|"
+         r"\bforex\b|\bfx\b|currenc|exchange rate|"
+         r"\brba\b|reserve bank of (australia|new zealand|india)|\brbnz\b|\brbi\b|\becb\b|\bboj\b|bank of (japan|england|canada|korea|thailand)|"
+         r"\bboe\b|\bpboc\b|bank negara|bank indonesia|\bsnb\b|swiss national bank|norges|riksbank|lagarde|\bueda\b|"
+         r"(australia|japan|europe|uk|britain|canada|china|india|korea|new zealand)\S* (central bank|interest rates?)")
+CORE = (r"\bfed\b|fomc|powell|\bmas\b|monetary authority|s&p|nasdaq|\bdow\b|wall street|\bsti\b|"
+        r"straits times index|\bsgx\b|\bstocks?\b|\bshares\b|bitcoin")
+
+
+def is_niche(title):
+    t = clean(title).lower()
+    return bool(re.search(NICHE, t)) and not re.search(CORE, t)
+
+
 def in_focus(title, sp500_hit=False):
     """True for US or Singapore market news. Stories mainly about other
     countries are skipped unless they also involve the US or Singapore."""
     t = clean(title).lower()
+    if is_niche(t):
+        return False
     if re.search(FOCUS, t) or sp500_hit:
         return True
     return not re.search(OTHER, t)
