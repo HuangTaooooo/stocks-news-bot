@@ -1,5 +1,5 @@
 """Checks which candidate sources answer from GitHub Actions (never posts)."""
-import json, sys, urllib.request
+import json, os, sys, urllib.request
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
       "Accept": "application/json, text/xml, */*"}
 URLS = sys.argv[1:] or [
@@ -25,5 +25,11 @@ for u in URLS:
         with urllib.request.urlopen(urllib.request.Request(u, headers=UA), timeout=20) as r:
             b = r.read()
         print("OK ", r.status, len(b), u[:110], "|", b[:160].decode("utf-8", "replace").replace("\n", " "))
+        if os.environ.get("DUMP"):  # print readable text of the page
+            import re as _re
+            t = b.decode("utf-8", "replace")
+            t = _re.sub(r"(?s)<(script|style)[^>]*>.*?</\\1>", " ", t)
+            t = _re.sub(r"<[^>]+>", " ", t)
+            print(_re.sub(r"\s+", " ", t)[:40000])
     except Exception as e:
         print("ERR", u[:110], "|", str(e)[:120])
