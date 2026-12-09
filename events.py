@@ -224,6 +224,67 @@ def heads_up(now_utc, done):
     return out
 
 
+NAMES = {"NVDA": "Nvidia", "AAPL": "Apple", "MSFT": "Microsoft", "AMZN": "Amazon", "GOOGL": "Alphabet (Google)",
+         "GOOG": "Alphabet (Google)", "META": "Meta", "TSLA": "Tesla"}
+
+
+def earnings_heads_up(now_utc, st, done):
+    """From 8 AM Singapore time: Magnificent 7 companies reporting in tonight's
+    US session (one Nasdaq calendar check a day)."""
+    now_sg = now_utc.astimezone(SG)
+    day = now_sg.date().isoformat()  # US trading day that starts tonight SGT
+    key = f"earn:{day}"
+    if not (8 <= now_sg.hour < 23) or key in done or st.get("earn_checked") == day or now_sg.weekday() > 4:
+        return []
+    st["earn_checked"] = day
+    rows = [r for r in big_earnings(day) if r[1] in MAG7]
+    lines, seen = [], set()
+    for cap, sym, name, when in rows:
+        if NAMES[sym] in seen:
+            continue
+        seen.add(NAMES[sym])
+        slot = {"before the open": "before the US open (tonight SGT)",
+                "after the close": "after the US close (tomorrow morning SGT)"}.get(when, "date confirmed, time not set")
+        lines.append(f"🇺🇸 {NAMES[sym]} (${sym}): {slot}")
+    if not lines:
+        return []
+    title = f"{NAMES[rows[0][1]]} earnings" if len(lines) == 1 else "Big Tech earnings"
+    return [(key, f"⏰ HEADS-UP: {title} coming up\n\n" + "\n".join(lines) +
+             "\n\n💡 Big Tech results can move the whole US market.")]
+
+
+MAS_AUCTIONS = "https://www.mas.gov.sg/api/v1/bondsandbills/m/listbondsandbills?rows=30&sort=auction_date%20desc"
+
+
+def tbill_heads_up(now_utc, st, done):
+    """Day before a 6-month (BS) or 1-year (BY) T-bill auction that MAS has
+    announced: one heads-up from 8 AM Singapore time (MAS API, checked once a day)."""
+    now_sg = now_utc.astimezone(SG)
+    today = now_sg.date()
+    if not (8 <= now_sg.hour < 23) or st.get("tbill_checked") == today.isoformat():
+        return []
+    st["tbill_checked"] = today.isoformat()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(MAS_AUCTIONS, headers=UA), timeout=20) as r:
+            recs = json.load(r)["result"]["records"]
+    except Exception as e:
+        log("MAS auction list failed:", e)
+        return []
+    out = []
+    for rec in recs:
+        code, auc = rec.get("issue_code", ""), rec.get("auction_date") or ""
+        kind = {"BS": "6-month", "BY": "1-year"}.get(code[:2])
+        if not kind or not auc:
+            continue
+        auc_d = datetime.fromisoformat(auc).date()
+        key = f"tbill:{code}"
+        if auc_d - today == timedelta(days=1) and key not in done:
+            out.append((key, f"⏰ HEADS-UP: Singapore {kind} T-bill auction tomorrow\n\n"
+                             f"🇸🇬 {kind} T-bill ({code})\n🕒 Auction: {auc_d:%a %-d %b}\n\n"
+                             "💡 The cut-off yield shows what Singapore savers can earn on T-bills."))
+    return out
+
+
 def due_posts(now_utc, st):
     posts = []
     now_et, now_sg = now_utc.astimezone(ET), now_utc.astimezone(SG)
@@ -232,6 +293,8 @@ def due_posts(now_utc, st):
 
     if not CAL.get("legacy_calendar_posts", False):
         posts += heads_up(now_utc, done)
+        posts += earnings_heads_up(now_utc, st, done)
+        posts += tbill_heads_up(now_utc, st, done)
         return data_posts(now_utc, st, posts)  # weekly calendar is now in the scheduled briefs
     # 1. Monday 8 AM Singapore: this week's calendar
     monday = (now_sg - timedelta(days=now_sg.weekday())).date()
