@@ -3,7 +3,7 @@
 
 - Monday morning (Singapore): "this week" post with CPI, jobs report, Fed
   decision and big-company earnings (market value over $100B).
-- Morning of a CPI / jobs / Fed day: a reminder with the Singapore time.
+- Heads-up once a key event is <24h away (from 8 AM SGT), plus "in 30 minutes" for Fed/CPI/jobs/MAS.
 - CPI and jobs report: the numbers, posted as soon as BLS publishes them.
 
 Runs inside the news loop: python3 events.py   (or --preview to print only)
@@ -171,6 +171,59 @@ def jobs_message(ref):
 
 
 # ---------- what to post now ----------
+# Heads-up posts before Ken's key events (Ken 2026-12-09): one post once the
+# event is less than 24 hours away, plus a "starts in 30 min" post for the
+# biggest ones. Nothing between 1 AM and 8 AM Singapore time.
+WHY = {
+    "fomc": "Sets US interest rates, which move stocks, bonds and the dollar.",
+    "cpi": "Shows US inflation, a big input to the Fed's next rate move.",
+    "jobs": "Shows how many US jobs were added, a big input for the Fed.",
+    "ppi": "Shows US wholesale prices, an early sign of where inflation is going.",
+    "pce": "The Fed's favourite inflation gauge.",
+    "gdp": "Shows how fast the US economy is growing.",
+    "fomc_minutes": "Shows what Fed officials said at their last meeting.",
+    "mas_mps": "Singapore's central bank sets the Singapore dollar policy.",
+    "sg_cpi": "Shows Singapore inflation.",
+}
+SOON = {"fomc", "cpi", "jobs", "mas_mps"}
+TITLE = {"fomc": "Fed rate decision", "cpi": "US inflation (CPI)", "jobs": "US jobs report",
+         "ppi": "US producer prices (PPI)", "pce": "US PCE inflation", "gdp": "US GDP",
+         "fomc_minutes": "Fed minutes", "mas_mps": "MAS policy decision", "sg_cpi": "Singapore inflation"}
+
+
+def when_word(release_sg, now_sg):
+    hours = (release_sg - now_sg).total_seconds() / 3600
+    if hours < 6:
+        return f"in about {max(1, round(hours))} hour{'s' if round(hours) > 1 else ''}"
+    days = (release_sg.date() - now_sg.date()).days
+    if days == 0:
+        return "tonight" if release_sg.hour >= 18 else "today"
+    if days == 1 and release_sg.hour < 6:
+        return "tonight"  # e.g. Fed at 3 AM Singapore time
+    return "tomorrow" if days == 1 else release_sg.strftime("%A")
+
+
+def heads_up(now_utc, done):
+    now_sg = now_utc.astimezone(SG)
+    if 1 <= now_sg.hour < 8:
+        return []
+    out = []
+    d0 = now_utc.astimezone(ET).date()
+    for d, t, kind, label in events_between((d0 - timedelta(days=1)).isoformat(), (d0 + timedelta(days=2)).isoformat()):
+        rel = datetime.fromisoformat(d).replace(hour=int(t[:2]), minute=int(t[3:]), tzinfo=ET).astimezone(SG)
+        mins = (rel - now_sg).total_seconds() / 60
+        clock = f"{rel:%a %-d %b, %-I:%M %p} SGT"
+        if kind in SOON and 0 < mins <= 35 and f"soon:{kind}:{d}" not in done:
+            out.append((f"soon:{kind}:{d}", f"⏰ {TITLE.get(kind, label)} in {max(5, round(mins / 5) * 5):.0f} minutes\n\n"
+                                            f"{label}\n🕒 {clock}"))
+            done.add(f"head:{kind}:{d}")  # too late for the day-ahead post
+        elif 35 < mins <= 24 * 60 and f"head:{kind}:{d}" not in done and (
+                now_sg.hour >= 8 or rel < now_sg.replace(hour=8, minute=0)):  # wait for 8 AM unless it's before then
+            out.append((f"head:{kind}:{d}", f"⏰ HEADS-UP: {TITLE.get(kind, label)} {when_word(rel, now_sg)}\n\n"
+                                            f"{label.replace(') (', ', ')}\n🕒 {clock}\n\n💡 {WHY.get(kind, '')}".rstrip("\n💡 ")))
+    return out
+
+
 def due_posts(now_utc, st):
     posts = []
     now_et, now_sg = now_utc.astimezone(ET), now_utc.astimezone(SG)
@@ -178,7 +231,8 @@ def due_posts(now_utc, st):
     done = set(st.get("events_done", []))
 
     if not CAL.get("legacy_calendar_posts", False):
-        return data_posts(now_utc, st, posts)  # calendar + reminders are now in the scheduled briefs
+        posts += heads_up(now_utc, done)
+        return data_posts(now_utc, st, posts)  # weekly calendar is now in the scheduled briefs
     # 1. Monday 8 AM Singapore: this week's calendar
     monday = (now_sg - timedelta(days=now_sg.weekday())).date()
     key = f"week:{monday}"
