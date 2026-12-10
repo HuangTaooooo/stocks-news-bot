@@ -254,33 +254,39 @@ def is_scandal(title):
 # 🟢🟢🟢 for good news for investors, 🔴🔴🔴 for bad news, nothing if mixed.
 BULL = (r"surg|soar|jump|rall(y|ies|ied)|skyrocket|record high|all-time high|best day|beats?\b|"
         r"tops? (estimates|expectations)|upgrade|rate cuts?|cuts? (interest )?rates|raises? (guidance|outlook|forecast)|"
-        r"buys? back|bought back|buyback|stimulus|trade deal|rebound|gains?\b|climbs?|rises?\b|"
-        r"higher|\bup \+?\d|\+\d+(\.\d+)?%|approv")
-BEAR = (r"crash|plung|plummet|tumbl|tank|collaps|sell-?off|slump|sink|sank|drops?\b|falls?\b|fell\b|"
-        r"slid|lower\b|\bdown -?\d|-\d+(\.\d+)?%|recession|layoffs|job cuts|bankrupt|chapter 11|default|"
-        r"fraud|scandal|affair|arrested|indicted|charged|probe|investigation|lawsuit|resigns?|steps? down|"
-        r"ousted|fired|misses|downgrade|cuts? (guidance|outlook|forecast)|rate hikes?|(hikes?|raises?) (interest )?rates|tariffs?|"
-        r"fear|panic|wiped|erased|loss|shutdown|warns?\b|halts?")
+        r"buys? back|bought back|buyback|stimulus|trade deal|rebound|gains?\b|gained|climb|rises?\b|rose\b|"
+        r"\bup \+?\d|\+\d+(\.\d+)?%|approv")
+BEAR = (r"crash|plung|plummet|tumbl|\btank|collaps|sell-?off|slump|\bsink|sank|\bdrop|\bfall|\bfell\b|"
+        r"\bslid|slip|declin|\blower\b|\bdown\b|-\d+(\.\d+)?%|recession|layoffs|job cuts|bankrupt|chapter 11|default|"
+        r"fraud|scandal|affair|arrest|indict|charged|probe|investigat|lawsuit|sued|resign|steps? down|"
+        r"ousted|fired|miss(es|ed)\b|downgrad|cuts? (guidance|outlook|forecast)|rate hikes?|(hike|raise)[sd]? (interest )?rates|"
+        r"higher (interest )?rates|tariff|fear|panic|wiped|erased|\bloss|shutdown|warn|halt|"
+        r"worr|concern|hack|cyber ?attack|breach|outage|war\b|attack|threat|weak|slowdown|struggl|risk|"
+        r"bubble|turmoil|volatil|plunge|selling|losses|deficit|downturn|cut jobs")
 # things that are bad when they go UP (and good when they go down)
 INVERSE = r"inflation|\bcpi\b|\bppi\b|prices|unemployment|jobless|bond yields?|treasury yields?|\bvix\b|fear index"
-UP = r"ris|jump|surg|spik|climb|hotter|higher|accelerat|soar|hits"
+UP = r"ris|rose|jump|surg|spik|climb|hotter|higher|accelerat|soar|hits"
 DOWN = r"fall|fell|cool|eas|slow|drop|lower|declin|sank"
 
 
 def mood(text):
+    """Ken 2026-12-11: bad news must never get green. Any bad word wins;
+    green only when the story is clearly good with nothing bad in it."""
     t = text.lower()
     bull = len(re.findall(BULL, t))
     bear = len(re.findall(BEAR, t))
+    inv_good = inv_bad = 0
     for sent in re.split(r"[.\n]", t):
         if re.search(INVERSE, sent):
             if re.search(UP, sent):
-                bear += 3; bull = max(0, bull - 1)
+                inv_bad += 1
             elif re.search(DOWN, sent):
-                bull += 3; bear = max(0, bear - 1)
-    if bull > bear:
-        return "🟢🟢🟢"
-    if bear > bull:
+                inv_good += 1
+                bear = max(0, bear - len(re.findall(BEAR, sent)))  # "inflation fell" is good news
+    if inv_bad or bear:
         return "🔴🔴🔴"
+    if bull or inv_good:
+        return "🟢🟢🟢"
     return ""
 
 
