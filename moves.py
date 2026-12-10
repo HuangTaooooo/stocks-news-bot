@@ -19,8 +19,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
 # symbol, name, flag, alert levels in % (down levels negative)
 WATCH = [
     # Ken's spec: breaking only for index moves above 2%
-    ("ES=F", "S&P 500 futures", "🇺🇸", [-2.0, -3.0, -4.0, 2.0, 3.0]),
-    ("NQ=F", "Nasdaq futures", "🇺🇸", [-2.0, -3.0, -5.0, 2.0, 3.0]),
+    # Ken 2026-12-10: no futures in the channel (S&P/Nasdaq futures alerts removed)
     ("^GSPC", "The S&P 500", "🇺🇸", [-2.0, -3.0, -4.0, 2.0, 3.0]),
     ("^IXIC", "The Nasdaq", "🇺🇸", [-2.0, -3.0, -5.0, 2.0, 3.0]),
     ("^VIX", "The VIX fear index", "🇺🇸", [30.0, 40.0]),

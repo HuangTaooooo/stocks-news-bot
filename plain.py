@@ -43,7 +43,7 @@ POST only clear, concrete events: big stock/index/crypto moves, crashes, records
 Fed/central bank rate decisions, inflation or jobs numbers, big deals, bankruptcies, layoffs,
 government actions that hit markets, and ANY news about famous CEOs of big companies (Jensen Huang, Elon Musk,
 Tim Cook, etc.): scandals, affairs, lawsuits, testimony, exits, health. Readers love those, always POST them.
-SKIP currency moves (Australian dollar, yen, euro, Singapore dollar, etc.), other countries' central banks
+SKIP anything about futures (stock index, oil, gold or any other futures), currency moves (Australian dollar, yen, euro, Singapore dollar, etc.), other countries' central banks
 (anything that is not the US Fed or Singapore's MAS), minor foreign economic data, analysis, opinions, predictions ("unlikely", "could", "may"), explainers, niche market plumbing
 (stablecoin reserves, bond curve, repo, flows, positioning), and anything a beginner would find confusing.
 

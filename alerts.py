@@ -234,7 +234,7 @@ def in_focus(title, sp500_hit=False):
     """True for US or Singapore market news. Stories mainly about other
     countries are skipped unless they also involve the US or Singapore."""
     t = clean(title).lower()
-    if is_niche(t):
+    if is_niche(t) or re.search(r"\bfutures?\b", t):  # Ken 2026-12-10: no futures news
         return False
     if re.search(FOCUS, t) or sp500_hit:
         return True

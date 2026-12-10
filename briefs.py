@@ -141,7 +141,7 @@ def headlines(group, hours=18, limit=12):
             link = it.get("link", "")
             if re.search(r"fool\.com|motley|seekingalpha|zacks|investorplace|benzinga|247wallst|insidermonkey", link + title, re.I):
                 continue  # opinion / stock-picking sites
-            if re.search(CLICKBAIT, title, re.I) or alerts.is_advice(title):
+            if re.search(CLICKBAIT, title, re.I) or alerts.is_advice(title) or re.search(r"\bfutures?\b", title, re.I):
                 continue
             if group == "sg" and src not in ("Monetary Authority of Singapore", "MAS", "CPF Board") and not alerts.in_focus(title):
                 continue  # regional stories with no Singapore or US angle
@@ -220,6 +220,7 @@ ADVICE = re.compile(r"\b(buy|sell|hold|accumulate|undervalued|overvalued|strong 
 PROMPTS = {
  "common": """You write one post for a Telegram channel read by Singapore retail investors who own SG and US stocks.
 Use ONLY the facts in DATA. Never add a number, price, percentage, date, name or reason that is not in DATA.
+Never mention futures (stock index, oil, gold or any futures).
 Plain English a beginner understands, our own words (never copy a headline word for word).
 Facts only: NEVER use buy, sell, hold, accumulate, target price, undervalued, outperform, or any advice,
 forecast or signal. If DATA quotes analysts, say who said what ("Analysts at X raised their target"), never that a stock is a buy.
@@ -228,7 +229,7 @@ Reply with JSON only: {"headline": "...", "bullets": ["...", ...], "why": "..."}
 - bullets: return an empty list [] (the index lines are added for you).
 - Say "flat" for a change that rounds to 0.0%. Write % as "%".
 - why: ONE short sentence (max 15 words) on why it matters to a Singapore investor (e.g. USD/SGD and US holdings, Fed rates and SG REITs, bank dividends). Only use facts from DATA.""",
- "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason), the SG mood before the open (US futures, STI last close), USD/SGD, and today's key events.",
+ "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason), the SG mood before the open (STI last close), USD/SGD, and today's key events.",
  "midday": "POST TYPE: 12:30 PM SG Midday. Cover the STI at midday, notable SG company news, and any REIT, bank or T-bill/SSB news.",
  "sgclose": "POST TYPE: 5:30 PM SG Close. Cover the STI close, the top 3 gainers and losers with reasons (only if DATA has one), and the SG headlines that matter.",
  "usopen": "POST TYPE: US Open, 15 minutes after the bell. Cover the opening move of the S&P 500, Nasdaq and Dow, the biggest early movers, and any US data released today.",
@@ -418,7 +419,7 @@ def mover_lines(movers, heads, srcs, money="$"):
 def morning():
     now = datetime.now(SG)
     qs = [((s, n), safe_quote(s)) for s, n in INDEXES]
-    fut = safe_quote("ES=F")
+    fut = None  # Ken 2026-12-10: no futures in the channel
     sti = safe_quote("^STI")
     fx = safe_quote("SGD=X")
     heads = headlines("us", 14) + headlines("sg", 14)
