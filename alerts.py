@@ -85,6 +85,44 @@ def same_story(a, b):
     return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
 
 
+# ---- Same story from different outlets (Ken 2026-12-10: CNBC and Bloomberg
+# both had "Nvidia CEO salary cut to $1" and both posted). One story = one post
+# within 24 hours, whatever the source or wording.
+STOP = set("""this that with from after amid over into says said will have been their about than more
+most just also when what which while they them were your news today report reports update live
+bloomberg reuters cnbc marketwatch yahoo finance times straits business""".split())
+
+
+def key_tokens(text):
+    t = clean(text).lower().replace("’", "'")
+    t = re.sub(r"'s\b", "", t)
+    toks = set()
+    for w in re.findall(r"\$?\d[\d.,]*\s?(?:billion|million|trillion|bn|m|k|%)?|[a-z][a-z&-]{3,}", t):
+        w = w.strip(" ,.")
+        if w in STOP:
+            continue
+        if re.match(r"[a-z]", w) and w.endswith("s") and len(w) > 4 and not w.endswith("ss"):
+            w = w[:-1]  # salaries/salary, cuts/cut
+        toks.add(w.replace("salarie", "salary"))
+    return toks
+
+
+def dup_candidates(title, recent):
+    """(definitely duplicate?, maybe-duplicates for an AI check)."""
+    k = key_tokens(title)
+    maybe = []
+    for r in recent:
+        kr = key_tokens(r)
+        if not k or not kr:
+            continue
+        shared = k & kr
+        if len(shared) / min(len(k), len(kr)) >= 0.6 or len(shared) >= 4:
+            return True, []
+        if len(shared) >= 2:
+            maybe.append(r)
+    return False, maybe
+
+
 TOPICS = r"bitcoin|crypto|ether(eum)?|gold|oil|crude|\bfed\b|powell|treasury|tariffs?|jobs (report|data|numbers|market)|(shed|added|lost|adds|sheds|loses) [0-9,]* ?jobs|payrolls|unemployment|\bcpi\b|" \
          r"inflation|\byen\b|\bdollar\b|nvidia|apple|microsoft|amazon|alphabet|google|meta|tesla|" \
          r"salesforce|dollar general|kroger|hormel|netapp|lowe'?s|stellantis|bessent|china"

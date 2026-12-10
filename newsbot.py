@@ -215,6 +215,28 @@ def send(text, media=True, source=None):
                                     "disable_web_page_preview": "true"})
 
 
+def recent24(state):
+    """Headlines and post texts from the last 24 hours (plus the older short list)."""
+    now = time.time()
+    return [t for ts, t in state.get("posted", []) if now - ts < 86400] + state.get("recent", [])
+
+
+def remember(state, *texts):
+    now = time.time()
+    keep = [p for p in state.get("posted", []) if now - p[0] < 86400]
+    state["posted"] = (keep + [[now, t] for t in texts if t])[-300:]
+
+
+def is_repeat(state, title, extra=(), ask_ai=False):
+    """Same story already posted in the last 24h, from any outlet?"""
+    sure, maybe = alerts.dup_candidates(title, recent24(state) + list(extra))
+    if sure:
+        return True
+    if ask_ai and maybe:
+        return plain.same_story_ai(alerts.clean(title), maybe) is True
+    return False
+
+
 def load_state():
     today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))  # Singapore day
     try:
@@ -285,7 +307,7 @@ def run_once(seen, first_run, preview=False):
     now = time.time()
     recent_topics = {t for t, ts in state.get("topics", {}).items() if now - ts < 4 * 3600}
     for sc, item, feed in picks:
-        if any(alerts.same_story(item["title"], t) for t in state["recent"] + [c[1]["title"] for c in chosen]):
+        if is_repeat(state, item["title"], [c[1]["title"] for c in chosen]):
             continue
         tp = alerts.topic(item["title"])
         if tp and (tp in recent_topics or tp in {alerts.topic(c[1]["title"]) for c in chosen}):
@@ -300,7 +322,7 @@ def run_once(seen, first_run, preview=False):
             continue
         body = item.get("full") or item["title"]
         ok, why = verify.fresh(item)
-        if ok and any(alerts.same_story(item["title"], t) for t in state["recent"]):
+        if ok and is_repeat(state, item["title"], [m[1]["title"] for m in mirror_out], ask_ai=True):
             continue
         # Satire / jokes (e.g. "inverse Cramer"): still posted, but labelled as a
         # joke instead of JUST IN news, so readers don't take it as fact.
@@ -320,8 +342,7 @@ def run_once(seen, first_run, preview=False):
                 len(verify.words(item["title"]) & verify.words(t)) >= 3 for t in mainstream):
             log("HELD (mirror rumour, no major outlet yet):", item["title"][:110])
             continue
-        if any(alerts.same_story(item["title"], t) for t in state["recent"]):
-            continue
+        pass
         if alerts.is_advice(item.get("full") or item["title"]):
             log("skipped (mirror reads like advice):", item["title"][:100])
             continue
@@ -335,6 +356,7 @@ def run_once(seen, first_run, preview=False):
             if send(text):
                 log("posted (mirror):", text[:120])
                 state["recent"] = (state["recent"] + [item["title"]])[-40:]
+                remember(state, item["title"], text)
                 if alerts.topic(item["title"]) == "bitcoin":
                     state.setdefault("topics", {})["bitcoin"] = time.time()
             time.sleep(3)
@@ -365,6 +387,9 @@ def run_once(seen, first_run, preview=False):
             continue
         # the price line must be about what the post says, so it's read from the
         # rewritten text (a stray word like "gold" in the original can't sneak in)
+        if is_repeat(state, item["title"], ask_ai=True) or is_repeat(state, plain_text, ask_ai=False):
+            log("SKIPPED (same story already posted in 24h):", item["title"][:110])
+            continue
         text = alerts.with_context(alerts.format_alert(plain_text), verify.context_line(plain_text))
         if send(text, source=(feed["name"], item.get("link", ""))):
             alerts.use_breaking(state)
@@ -372,6 +397,7 @@ def run_once(seen, first_run, preview=False):
             log("posted:", text)
             state["count"] += 1
             state["recent"] = (state["recent"] + [item["title"]])[-40:]
+            remember(state, item["title"], plain_text)
             if alerts.topic(item["title"]):
                 state.setdefault("topics", {})[alerts.topic(item["title"])] = time.time()
         time.sleep(3)

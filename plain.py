@@ -135,6 +135,33 @@ def is_satire(text):
     return None
 
 
+SAME_PROMPT = """You check a news channel for repeats. Given a NEW headline and a list of headlines
+already posted in the last 24 hours, answer whether the NEW one reports the same story or event as any of them
+(even if from a different outlet, worded differently, or with a few extra details). A genuinely new development
+(e.g. a decision after a rumour, results after a preview) is NOT the same story.
+Reply with JSON only: {"same": true or false}"""
+
+
+def same_story_ai(new, posted):
+    """True/False from Gemini; None if no key or the model failed."""
+    if not TOKEN or not posted:
+        return None
+    msg = "NEW: " + new + "\n\nPOSTED:\n" + "\n".join("- " + p for p in posted[:25])
+    for model in MODELS:
+        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 500, "reasoning_effort": "low",
+                           "messages": [{"role": "system", "content": SAME_PROMPT},
+                                        {"role": "user", "content": msg}]}).encode()
+        req = urllib.request.Request(URL, data=body, headers={
+            "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            return bool(json.loads(re.search(r"\{.*\}", out, re.S).group(0)).get("same"))
+        except Exception as e:
+            print("same-story check failed:", model, str(e)[:120], file=sys.stderr)
+    return None
+
+
 if __name__ == "__main__":
     for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
         print(h, "=>", judge(h))
