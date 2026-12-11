@@ -307,6 +307,8 @@ def run_once(seen, first_run, preview=False):
     now = time.time()
     recent_topics = {t for t, ts in state.get("topics", {}).items() if now - ts < 4 * 3600}
     for sc, item, feed in picks:
+        if alerts.is_minor_company(item["title"], "{symbols}" in feed.get("tmpl", "")):
+            continue  # Ken 2026-12-11: no posts about random/smaller stocks
         if alerts.is_earnings(item["title"]):
             continue  # Ken 2026-12-11: earnings go in the market recaps, not separate posts
         if is_repeat(state, item["title"], [c[1]["title"] for c in chosen]):
@@ -321,6 +323,9 @@ def run_once(seen, first_run, preview=False):
     for item, feed in sorted(mirror, key=lambda p: p[0].get("date", "")):
         if alerts.is_earnings(item.get("full") or item["title"]):
             log("skipped (earnings, goes in recap):", item["title"][:100])
+            continue
+        if alerts.is_minor_company(item["title"]):
+            log("skipped (smaller company):", item["title"][:100])
             continue
         if not alerts.in_focus(item["title"]):
             log("skipped (not US/SG):", item["title"][:100])

@@ -173,6 +173,31 @@ EARNINGS = re.compile(r"\b(earnings|quarterly (results|profit|revenue|sales)|q[1
                       r"\beps\b|guidance|dpu)\b", re.I)
 
 
+# Ken 2026-12-11: no posts about random/smaller stocks (e.g. "Edison International
+# names Steven Powell as next CEO"). Company stories only for household names.
+BIG = (r"nvidia|apple|microsoft|amazon|alphabet|google|\bmeta\b|facebook|tesla|berkshire|buffett|jpmorgan|"
+       r"broadcom|netflix|walmart|eli lilly|visa\b|mastercard|exxon|costco|oracle|\bamd\b|intel\b|boeing|"
+       r"disney|coca-cola|mcdonald|starbucks|nike|goldman sachs|bank of america|openai|anthropic|spacex|palantir|"
+       r"\$(nvda|aapl|msft|amzn|googl?|meta|tsla|brk|jpm|avgo|nflx|wmt|lly|v|ma|xom|cost|orcl|amd|intc|ba|dis|pltr)\b|"
+       r"\bdbs\b|\bocbc\b|\buob\b|singtel|capitaland|singapore airlines|\bsia\b|keppel|sembcorp|\bgrab\b|\bsea ltd|"
+       r"temasek|\bgic\b|\bsgx\b|genting singapore|wilmar|\bsats\b|jensen huang|elon musk|tim cook|zuckerberg|"
+       r"nadella|pichai|jassy|jamie dimon|sam altman|lisa su")
+MARKET = (r"stocks|\bmarkets?\b|s&p|nasdaq|\bdow\b|wall street|\bsti\b|\bfed\b|fomc|jerome powell|\bmas\b|"
+          r"treasury|inflation|\bcpi\b|jobs report|payrolls|recession|tariff|trump|white house|congress|"
+          r"bitcoin|crypto|\boil\b|\bgold\b|opec|economy|\bgdp\b|trillion|banks\b|tech (stocks|sector|giants)")
+COMPANY = (r"\bceo\b|chief executive|chairman|founder|names .* (as )?(next|new)|appoint|successor|steps? down|"
+           r"resign|retire|\bshares\b|\$[a-z]{1,5}\b|\binc\b|\bcorp\b|\bco\.|international|holdings|group\b")
+
+
+def is_minor_company(title, sp500_hit=False):
+    """A story about one ordinary company: skip unless it's a household name
+    or the story is about the whole market."""
+    t = clean(title).lower()
+    if re.search(BIG, t) or re.search(MARKET, t):
+        return False
+    return bool(sp500_hit or re.search(COMPANY, t))
+
+
 def is_earnings(text):
     return bool(EARNINGS.search(text or ""))
 
