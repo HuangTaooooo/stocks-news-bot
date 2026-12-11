@@ -122,7 +122,76 @@ def mark_done():
     json.dump(st, open(path, "w"))
 
 
+# ---- Big market day (Ken 2026-12-12): a daytradingIG-style heat map post when
+# the whole market is very green or very red. Rare on purpose: S&P 500 at least
+# 1.5% up or down, 75%+ of S&P stocks moving the same way, after the first hour
+# of US trading, once per direction per US trading day.
+BIG_PCT, BIG_BREADTH = 1.5, 0.75
+
+
+def live(stocks):
+    """Replace the screener's % change (can be a day old) with Yahoo live quotes."""
+    from concurrent.futures import ThreadPoolExecutor
+    import verify
+    with ThreadPoolExecutor(24) as ex:
+        qs = list(ex.map(lambda s: verify.quote(s["sym"].replace(".", "-")), stocks))
+    return [dict(s, pct=q["pct"]) for s, q in zip(stocks, qs) if q and q.get("pct") is not None]
+
+
+def big_day():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    import verify
+    now = datetime.now(ZoneInfo("America/New_York"))
+    test = "--test" in sys.argv  # preview: ignore time, size and once-a-day rules, never posts
+    if test:
+        sys.argv.append("--no-post")
+    if not test and now.weekday() > 4 or not ((10, 30) <= (now.hour, now.minute) < (16, 0)):
+        return
+    spx = verify.quote("^GSPC")
+    if not spx or spx.get("pct") is None or (abs(spx["pct"]) < BIG_PCT and not test):
+        return
+    if datetime.fromtimestamp(spx.get("time", 0), ZoneInfo("America/New_York")).date() != now.date():
+        return  # market closed today (holiday): Yahoo shows the last session
+    up = spx["pct"] > 0
+    path = os.path.join(HERE, "state.json")
+    st = json.load(open(path)) if os.path.exists(path) else {}
+    key = f"bigday:{now.date()}:{'up' if up else 'down'}"
+    if key in st.get("events_done", []) and not test:
+        return
+    stocks = live(load())
+    if len(stocks) < 400:
+        print("big day: too few live prices", len(stocks)); return
+    same = sum(1 for s in stocks if (s["pct"] > 0) == up)
+    if same / len(stocks) < BIG_BREADTH and not test:
+        print(f"big day: S&P {spx['pct']:+.1f}% but only {same}/{len(stocks)} stocks agree"); return
+    if not test:
+        st.setdefault("events_done", []).append(key)
+        json.dump(st, open(path, "w"))  # mark first: never post twice
+    ndq, dow = verify.quote("^IXIC"), verify.quote("^DJI")
+    idx = " · ".join(f"{n} {q['pct']:+.1f}%" for n, q in (("S&P 500", spx), ("Nasdaq", ndq), ("Dow", dow))
+                     if q and q.get("pct") is not None)
+    # Ken: short, light-hearted line like daytradingIG ("We are back" / "We are doomed")
+    GREEN = ["We are back. 🚀", "Green everywhere. 🤑", "Bulls are eating today. 🐂", "Sea of green. 💚",
+             "Everything is up. Enjoy it. 😎", "Wall Street is partying. 🎉"]
+    RED = ["We are doomed. 💀", "Sea of red. 🩸", "Bears are feasting today. 🐻", "Nowhere to hide. 😬",
+           "Pain. Just pain. 🫠", "Red everywhere. 🚨"]
+    lines = GREEN if up else RED
+    n = st.get("bigday_n", 0)
+    head = ("🟢🟢🟢 " if up else "🔴🔴🔴 ") + f"<b>{lines[n % len(lines)]}</b>"
+    if not test:
+        st["bigday_n"] = n + 1
+        json.dump(st, open(path, "w"))
+    caption = f"{head}\n\n{idx}"
+    draw(stocks, f"S&P 500 heat map · {now:%a %d %b %Y}", os.path.join(HERE, "heatmap.png"))
+    if "--no-post" in sys.argv:
+        print(caption); return
+    print("big day posted" if post(os.path.join(HERE, "heatmap.png"), caption) else "big day post failed")
+
+
 def main():
+    if "--if-big" in sys.argv:
+        return big_day()
     if "--if-due" in sys.argv:
         if not due():
             return

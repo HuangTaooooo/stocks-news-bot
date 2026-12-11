@@ -40,6 +40,7 @@ jobs:
             python3 briefs.py || echo "briefs failed, continuing"
             python3 events.py || echo "calendar failed, continuing"
             python3 moves.py || echo "move check failed, continuing"
+            python3 heatmap.py --if-big || echo "big-day heat map failed, continuing"
             git add seen.json state.json errors.log 2>/dev/null || true
             if ! git diff --cached --quiet; then
               git commit -qm "Update posted headlines" && (git pull -q --rebase && git push -q || echo "push failed")
