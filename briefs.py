@@ -170,7 +170,22 @@ def us_movers(n=3, min_cap=5e10):
     except Exception as e:
         log("US movers failed:", e)
         return []
-    return sorted(stocks, key=lambda s: -abs(s["pct"]))[:n]
+    # The Nasdaq screener can serve the previous day's % changes (11 Dec 2026 it
+    # showed MU +11.1%, Wednesday's move, after MU fell 4% on Thursday). So every
+    # big company's move is re-read from Yahoo's live quote; the screener is only
+    # used for the list of companies and their size.
+    from concurrent.futures import ThreadPoolExecutor
+    import verify
+    with ThreadPoolExecutor(16) as ex:
+        quotes = list(ex.map(lambda s: verify.quote(s["sym"].replace(".", "-")), stocks))
+    fresh = []
+    for s, q in zip(stocks, quotes):
+        if q and q.get("pct") is not None:
+            fresh.append(dict(s, pct=round(q["pct"], 2)))
+    if len(fresh) < len(stocks) * 0.8:
+        log("US movers: too few live quotes, leaving movers out")
+        return []
+    return sorted(fresh, key=lambda s: -abs(s["pct"]))[:n]
 
 
 def sti_movers(n=3):
