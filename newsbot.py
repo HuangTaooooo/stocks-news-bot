@@ -196,7 +196,7 @@ def send(text, media=True, source=None):
     otherwise text only. Never a link."""
     text = alerts.with_mood(text)
     link_html = ""
-    if source and source[1] and not source[1].startswith("https://t.me/"):
+    if False and source and source[1]:  # Ken 2026-12-11: no "Source:" credit lines
         link_html = f'\n\nSource: <a href="{html.escape(source[1])}">{html.escape(source[0])}</a>'
     if media and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
@@ -307,6 +307,8 @@ def run_once(seen, first_run, preview=False):
     now = time.time()
     recent_topics = {t for t, ts in state.get("topics", {}).items() if now - ts < 4 * 3600}
     for sc, item, feed in picks:
+        if alerts.is_earnings(item["title"]):
+            continue  # Ken 2026-12-11: earnings go in the market recaps, not separate posts
         if is_repeat(state, item["title"], [c[1]["title"] for c in chosen]):
             continue
         tp = alerts.topic(item["title"])
@@ -317,6 +319,9 @@ def run_once(seen, first_run, preview=False):
     # same freshness and price self-check (no importance score, no topic limit).
     mirror_out = []
     for item, feed in sorted(mirror, key=lambda p: p[0].get("date", "")):
+        if alerts.is_earnings(item.get("full") or item["title"]):
+            log("skipped (earnings, goes in recap):", item["title"][:100])
+            continue
         if not alerts.in_focus(item["title"]):
             log("skipped (not US/SG):", item["title"][:100])
             continue

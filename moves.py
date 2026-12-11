@@ -17,6 +17,7 @@ UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.3
                     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
 
 # symbol, name, flag, alert levels in % (down levels negative)
+CONFIG_STOCK_MOVES = bool(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json"))).get("stock_move_alerts", False))
 WATCH = [
     # Ken's spec: breaking only for index moves above 2%
     # Ken 2026-12-10: no futures in the channel (S&P/Nasdaq futures alerts removed)
@@ -201,7 +202,9 @@ def btc_move(st):
 def due(st, today):
     posts = []
     sess = session()
-    for sym, name, flag, levels in WATCH:
+    # Ken 2026-12-11: no automatic "stocks are dropping" posts. Big market falls
+    # still post when there's a real headline (e.g. "$1 trillion wiped off").
+    for sym, name, flag, levels in (WATCH if CONFIG_STOCK_MOVES else []):
         if sym.startswith("^") and sym not in ("^VIX", "^STI") and sess != "open":
             continue  # cash indexes only move during US trading hours
         if sym == "^VIX" and sess != "open":
@@ -241,7 +244,8 @@ def due(st, today):
         size = price / levels[0] if sym == "^VIX" else abs(pct) / min(abs(l) for l in levels if (l < 0) == (pct < 0))
         posts.append((size, key, message(sym, name, flag, pct, price, hit),
                       {"sym": sym, "price": price, "down": pct < 0, "level": hit}))
-    posts += tech_moves(st, today)
+    if CONFIG_STOCK_MOVES:
+        posts += tech_moves(st, today)
     posts += btc_move(st)
     posts.sort(key=lambda p: -p[0])
     return posts

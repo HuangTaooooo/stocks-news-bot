@@ -167,6 +167,16 @@ SATIRE = re.compile(r"\bcramer\b|\binverse\b|satire|satirical|parody|\bjoke\b|\b
 MEME_LABEL = "😂 MEME (a joke, not real news):"
 
 
+EARNINGS = re.compile(r"\b(earnings|quarterly (results|profit|revenue|sales)|q[1-4] (results|earnings|profit|revenue|sales)|"
+                      r"(beats?|miss(es|ed)?|tops?|topped) (estimates|expectations|forecasts)|results|net (profit|income)|"
+                      r"profit (rises?|rose|falls?|fell|jumps?|drops?|surges?|plunges?)|revenue (rises?|rose|falls?|fell|jumps?|grew)|"
+                      r"\beps\b|guidance|dpu)\b", re.I)
+
+
+def is_earnings(text):
+    return bool(EARNINGS.search(text or ""))
+
+
 def looks_satire(text):
     return bool(SATIRE.search(text or ""))
 

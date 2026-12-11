@@ -47,7 +47,7 @@ WATCH = {
     "sg_unemp":     (2, "Singapore unemployment rate", r"singapore.*(unemployment|jobless|retrenchment)", None, 45),
     "tbill":        (2, "Singapore T-bill cut-off yield", r"t-bills?.*(cut-off|yield)|(cut-off|yield).*t-bills?", None, 10),
     "ssb":          (2, "Singapore Savings Bond SSB", r"(\bssb\b|savings bonds?).*(%|rate|yield|interest|allot|oversubscribed)", None, 20),
-    "sg_banks":     (1, "DBS OCBC UOB results profit", r"\b(dbs|ocbc|uob)\b.*\b(profit|earnings|results|net income)\b", None, 45),
+    "sg_banks":     (2, "DBS OCBC UOB results profit", r"\b(dbs|ocbc|uob)\b.*\b(profit|earnings|results|net income)\b", None, 45),
     "reits":        (2, "REIT DPU results Singapore", r"\b(reit|trust)\b.*\b(dpu|distribution per unit)\b", None, 1),
 }
 MAG7 = {"NVDA": "Nvidia", "AAPL": "Apple", "MSFT": "Microsoft", "AMZN": "Amazon",
@@ -162,7 +162,7 @@ def found_today(st, now):
                 continue
             h = find(f"{MAG7[sym].split('|')[0]} earnings results", EARN, time.time() - 14 * 3600, MAG7[sym])
             if h:
-                hits.append((key, 1, f"🇺🇸 ${sym} earnings", h, None))
+                hits.append((key, 2, f"🇺🇸 ${sym} earnings", h, None))  # Ken 2026-12-11: earnings go in the recap
     return hits
 
 

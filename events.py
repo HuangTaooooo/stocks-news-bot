@@ -293,7 +293,7 @@ def due_posts(now_utc, st):
 
     if not CAL.get("legacy_calendar_posts", False):
         posts += heads_up(now_utc, done)
-        posts += earnings_heads_up(now_utc, st, done)
+        # Ken 2026-12-11: no separate earnings posts (earnings_heads_up off)
         posts += tbill_heads_up(now_utc, st, done)
         return data_posts(now_utc, st, posts)  # weekly calendar is now in the scheduled briefs
     # 1. Monday 8 AM Singapore: this week's calendar
