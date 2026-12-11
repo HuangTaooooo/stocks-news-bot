@@ -1,0 +1,18 @@
+name: Re-send one brief now
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "morning, midday, sgclose, usopen or weekly"
+        required: true
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          KIND: ${{ inputs.kind }}
+        run: python3 briefs.py --now "$KIND"

@@ -601,6 +601,15 @@ def main():
             for kind, t in schedule(today + timedelta(days=i)):
                 print(" ", t.strftime("%a %d %b %-I:%M %p"), kind)
         return
+    if "--now" in sys.argv:  # re-send one brief by hand (e.g. Ken deleted it by mistake)
+        kind = sys.argv[sys.argv.index("--now") + 1]
+        import newsbot
+        text = BUILD[kind]()
+        ok = newsbot.telegram("sendMessage", {"chat_id": newsbot.CHANNEL, "text": text, "parse_mode": "HTML",
+                                              "disable_web_page_preview": "true"})
+        log("re-sent brief:" if ok else "re-send FAILED:", kind)
+        print(text)
+        sys.exit(0 if ok else 1)
     try:
         st = json.load(open(STATE_FILE))
     except Exception:
