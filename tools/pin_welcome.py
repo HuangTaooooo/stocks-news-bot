@@ -5,12 +5,11 @@ import json, urllib.parse, urllib.request
 import newsbot
 TEXT = """<b>📌 Welcome to Steady Investor SG</b>
 
-Market news for Singapore investors who hold SG and US stocks, in plain English.
+US stock market news in plain English.
 
-• 8:00 AM Morning Brief
-• 12:30 PM SG Midday
-• 5:30 PM SG Close
+• 8:00 AM Morning Brief (US close recap)
 • US Open, 15 minutes after the bell
+• Heads-ups before big events (Fed, CPI, jobs report)
 • Saturday 9:00 AM Weekly Wrap
 • Breaking news only when it really matters
 

@@ -27,8 +27,8 @@ WEIGHTS = [
         r"warren buffett|sam altman|lisa su|greg abel|\bceo\b|founder|chairman"),
     (3, r"\baffair\b|scandal|resigns?|steps? down|\bfired\b|ousted|arrested|charged|indicted|fraud|"
         r"investigation|misconduct|\bdies\b|\bdead\b|health scare|accounting irregularit"),
-    # Singapore market news counts extra, so it isn't drowned out by US news
-    (2, r"singapore|\bsgx\b|straits times index|\bsti\b|\bmas\b|\bdbs\b|\bocbc\b|\buob\b|singtel|"
+    # US-only channel (Ken 2026-12-12): Singapore stories score low
+    (-6, r"singapore|\bsgx\b|straits times index|\bsti\b|\bmas\b|\bdbs\b|\bocbc\b|\buob\b|singtel|"
         r"capitaland|keppel|sembcorp|\bsats\b|singapore airlines|wilmar|genting singapore|"
         r"city developments|\breits?\b.*singapore|temasek|\bgic\b"),
     # clickbait, opinion, sponsored research: push down
@@ -179,12 +179,12 @@ BIG = (r"nvidia|apple|microsoft|amazon|alphabet|google|\bmeta\b|facebook|tesla|b
        r"broadcom|netflix|walmart|eli lilly|visa\b|mastercard|exxon|costco|oracle|\bamd\b|intel\b|boeing|"
        r"disney|coca-cola|mcdonald|starbucks|nike|goldman sachs|bank of america|openai|anthropic|spacex|palantir|"
        r"\$(nvda|aapl|msft|amzn|googl?|meta|tsla|brk|jpm|avgo|nflx|wmt|lly|v|ma|xom|cost|orcl|amd|intc|ba|dis|pltr)\b|"
-       r"\bdbs\b|\bocbc\b|\buob\b|singtel|capitaland|singapore airlines|\bsia\b|keppel|sembcorp|\bgrab\b|\bsea ltd|"
-       r"temasek|\bgic\b|\bsgx\b|genting singapore|wilmar|\bsats\b|jensen huang|elon musk|tim cook|zuckerberg|"
+       r"jensen huang|elon musk|tim cook|zuckerberg|"
        r"nadella|pichai|jassy|jamie dimon|sam altman|lisa su")
 MARKET = (r"stocks|\bmarkets?\b|s&p|nasdaq|\bdow\b|wall street|\bsti\b|\bfed\b|fomc|jerome powell|\bmas\b|"
           r"treasury|inflation|\bcpi\b|jobs report|payrolls|recession|tariff|trump|white house|congress|"
           r"bitcoin|crypto|\boil\b|\bgold\b|opec|economy|\bgdp\b|trillion|banks\b|tech (stocks|sector|giants)")
+SG = r"singapore|\bsgx\b|straits times|\bsti\b|\bmas\b|\bdbs\b|\bocbc\b|\buob\b|temasek|\bsgd\b|singtel|capitaland|\breits?\b"
 COMPANY = (r"\bceo\b|chief executive|chairman|founder|names .* (as )?(next|new)|appoint|successor|steps? down|"
            r"resign|retire|\bshares\b|\$[a-z]{1,5}\b|\binc\b|\bcorp\b|\bco\.|international|holdings|group\b")
 
@@ -237,7 +237,7 @@ def with_context(alert, quote_line):
 FOCUS = (r"\bu\.?s\.?\b|united states|american|america|wall street|\bfed\b|fomc|powell|treasury|"
          r"white house|trump|congress|senate|s&p|nasdaq|\bdow\b|nyse|\bsec\b|payrolls|jobs report|"
          r"bessent|warsh|bitcoin|crypto|ether|gold|\boil\b|crude|opec|\bdollar\b|"
-         r"singapore|\bsgx\b|\bsti\b|\bmas\b|temasek|\bgic\b")
+         r"\bus\b")
 OTHER = (r"india|indian|rupee|sensex|nifty|thai|thailand|\bbot\b|indonesia|malaysia|philippine|vietnam|"
          r"korea|korean|kospi|japan|japanese|nikkei|\bboj\b|\byen\b|china|chinese|pboc|hong kong|hang seng|"
          r"taiwan|australia|\brba\b|new zealand|europe|euro\b|eurozone|\becb\b|germany|german|france|"
@@ -269,7 +269,7 @@ def in_focus(title, sp500_hit=False):
     """True for US or Singapore market news. Stories mainly about other
     countries are skipped unless they also involve the US or Singapore."""
     t = clean(title).lower()
-    if is_niche(t) or re.search(r"\bfutures?\b", t):  # Ken 2026-12-10: no futures news
+    if is_niche(t) or re.search(r"\bfutures?\b", t) or re.search(SG, t):  # US-only channel  # Ken 2026-12-10: no futures news
         return False
     if re.search(FOCUS, t) or sp500_hit:
         return True

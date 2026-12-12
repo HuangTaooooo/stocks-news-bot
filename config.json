@@ -33,27 +33,6 @@
       ]
     },
     {
-      "name": "Straits Times",
-      "url": "https://www.straitstimes.com/news/business/rss.xml",
-      "domains": [
-        "straitstimes.com"
-      ]
-    },
-    {
-      "name": "CNA",
-      "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6936",
-      "domains": [
-        "channelnewsasia.com"
-      ]
-    },
-    {
-      "name": "Business Times",
-      "url": "https://www.businesstimes.com.sg/rss/top-stories",
-      "domains": [
-        "businesstimes.com.sg"
-      ]
-    },
-    {
       "name": "Day Trading (Telegram)",
       "url": "telegram:daytradingIG",
       "mirror": true
@@ -73,5 +52,6 @@
   "daily_limit": 30,
   "mirror_max_per_run": 6,
   "breaking_per_day": 100,
-  "breaking_min_score": 6
+  "breaking_min_score": 6,
+  "stock_move_alerts": false
 }

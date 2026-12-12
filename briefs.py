@@ -233,7 +233,7 @@ ADVICE = re.compile(r"\b(buy|sell|hold|accumulate|undervalued|overvalued|strong 
                     r"opportunity|cheap|bargain|we (think|expect|recommend)|will (rise|fall|rally|drop))\b", re.I)
 
 PROMPTS = {
- "common": """You write one post for a Telegram channel read by Singapore retail investors who own SG and US stocks.
+ "common": """You write one post for a Telegram channel read by retail investors who follow the US stock market.
 Use ONLY the facts in DATA. Never add a number, price, percentage, date, name or reason that is not in DATA.
 Never mention futures (stock index, oil, gold or any futures).
 Plain English a beginner understands, our own words (never copy a headline word for word).
@@ -243,12 +243,12 @@ Reply with JSON only: {"headline": "...", "bullets": ["...", ...], "why": "..."}
 - headline: max 8 words, no emoji (the flag is added for you).
 - bullets: return an empty list [] (the index lines are added for you).
 - Say "flat" for a change that rounds to 0.0%. Write % as "%".
-- why: ONE short sentence (max 15 words) on why it matters to a Singapore investor (e.g. USD/SGD and US holdings, Fed rates and SG REITs, bank dividends). Only use facts from DATA.""",
- "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason), the SG mood before the open (STI last close), USD/SGD, and today's key events.",
+- why: ONE short sentence (max 15 words) on why it matters to an investor in US stocks. Only use facts from DATA.""",
+ "morning": "POST TYPE: 8 AM Morning Brief. Cover the overnight US close (S&P 500, Nasdaq, Dow), the 3 biggest US movers and why (only if DATA has a reason) and today's key US events.",
  "midday": "POST TYPE: 12:30 PM SG Midday. Cover the STI at midday, notable SG company news, and any REIT, bank or T-bill/SSB news.",
  "sgclose": "POST TYPE: 5:30 PM SG Close. Cover the STI close, the top 3 gainers and losers with reasons (only if DATA has one), and the SG headlines that matter.",
  "usopen": "POST TYPE: US Open, 15 minutes after the bell. Cover the opening move of the S&P 500, Nasdaq and Dow, the biggest early movers, and any US data released today.",
- "weekly": "POST TYPE: Saturday Weekly Wrap. Cover the week for the STI, S&P 500 and Nasdaq (weekly % in DATA), the week's biggest stories, then next week's key dates. Max 5 bullets.",
+ "weekly": "POST TYPE: Saturday Weekly Wrap. Cover the week for the S&P 500, Nasdaq and Dow (weekly % in DATA), the week's biggest stories, then next week's key dates. Max 5 bullets.",
 }
 
 
@@ -316,7 +316,7 @@ SHORT = {"CapitaLand Integrated Commercial Trust": "CICT", "CapitaLand Ascendas 
          "Yangzijiang Shipbuilding": "Yangzijiang", "Hongkong Land": "HK Land", "Genting Singapore": "Genting SG"}
 
 
-LABELS = {"morning": "☀️ SG MARKET OPEN (before 9 AM)", "midday": "🕛 SG MIDDAY",
+LABELS = {"morning": "☀️ MORNING BRIEF (US close recap)", "midday": "🕛 SG MIDDAY",
           "sgclose": "🔔 SG MARKET CLOSE", "usopen": "🇺🇸 US MARKET OPEN", "weekly": "📅 WEEKLY WRAP"}
 
 
@@ -362,6 +362,8 @@ def add_released(facts, bullets, sources, us_only=None):
             continue
         if us_only is not None and r["label"].startswith("🇺🇸") != us_only:
             continue
+        if r["label"].startswith("🇸🇬"):
+            continue  # US-only channel
         facts.insert(0, f"KEY EVENT just released, cover it first. {r['label']}: {r['title']} ({r['source']})")
         bullets.insert(0, f"{r['label'][2:].strip()}: {r['title']}")
         sources.insert(0, (r["source"], r["link"]))
@@ -435,9 +437,8 @@ def morning():
     now = datetime.now(SG)
     qs = [((s, n), safe_quote(s)) for s, n in INDEXES]
     fut = None  # Ken 2026-12-10: no futures in the channel
-    sti = safe_quote("^STI")
-    fx = safe_quote("SGD=X")
-    heads = headlines("us", 14) + headlines("sg", 14)
+    sti = fx = None  # US-only channel
+    heads = headlines("us", 14)
     srcs = []
     facts = ["US close (overnight): " + "; ".join(idx_lines(qs))]
     bullets = ["US close: " + ", ".join(idx_lines(qs))] if idx_lines(qs) else []
@@ -463,8 +464,8 @@ def morning():
         facts.append(f"Headline ({h['source']}): {h['title']}")
     srcs += [(h["source"], h["link"]) for h in heads[:3]]
     asof = f"As of {now.strftime('%-I:%M %p')} SGT"
-    INDEX_LINES["morning"] = [l for l in idx_lines(qs) + [tick("STI", sti, "{:,.2f}")] if l]
-    return compose("morning", "🇺🇸🇸🇬", facts, "Morning Brief", bullets[:4], srcs, asof)
+    INDEX_LINES["morning"] = [l for l in idx_lines(qs) if l]
+    return compose("morning", "🇺🇸", facts, "Morning Brief", bullets[:4], srcs, asof)
 
 
 def sg_post(kind):
@@ -537,21 +538,21 @@ def usopen():
 def weekly():
     now = datetime.now(SG)
     facts, bullets, srcs = [], [], []
-    for sym, name in [("^STI", "STI"), ("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq")]:
+    for sym, name in [("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq"), ("^DJI", "Dow")]:
         q = week_change(sym)
         if q:
             facts.append(f"{name} this week: {pct(q['week_pct'])} to {q['price']:,.2f}")
             bullets.append(f"{name} {pct(q['week_pct'])} this week")
-    fx = week_change("SGD=X")
+    fx = None  # US-only channel
     if fx:
         facts.append(f"USD/SGD this week: {pct(fx['week_pct'])} to {fx['price']:.4f}")
-    heads = headlines("us", 120) + headlines("sg", 120)
+    heads = headlines("us", 120)
     for h in heads[:12]:
         facts.append(f"This week's headline ({h['source']}): {h['title']}")
     srcs += [(h["source"], h["link"]) for h in heads[:3]]
     nxt = now.date() + timedelta(days=(7 - now.weekday()) % 7 or 7)  # next Monday
     ev = events_text(nxt, nxt + timedelta(days=4))
-    tb = headlines("tbill", 168, 3)
+    tb = []  # US-only channel
     for h in tb:
         facts.append(f"T-bill/SSB headline ({h['source']}): {h['title']}")
     if ev:
@@ -559,7 +560,7 @@ def weekly():
         bullets.append("Next week: " + "; ".join(ev[:4]))
     asof = "As of Friday's close. Times SGT"
     INDEX_LINES["weekly"] = [b for b in bullets if "this week" in b] + [b for b in bullets if b.startswith("Next week")][:1]
-    return compose("weekly", "🇸🇬🇺🇸", facts, "Weekly Wrap", bullets[:4], srcs, asof, disclaimer=True)
+    return compose("weekly", "🇺🇸", facts, "Weekly Wrap", bullets[:4], srcs, asof, disclaimer=True)
 
 
 BUILD = {"morning": morning, "midday": lambda: sg_post("midday"), "sgclose": lambda: sg_post("sgclose"),
@@ -573,7 +574,7 @@ def schedule(day_sg):
     at = lambda h, m: datetime(d.year, d.month, d.day, h, m, tzinfo=SG)
     out = []
     if d.weekday() < 5:
-        out += [("morning", at(8, 0)), ("midday", at(12, 30)), ("sgclose", at(17, 30))]
+        out += [("morning", at(8, 0))]  # Ken 2026-12-12: US-only channel (SG Midday/Close dropped)
     if d.weekday() == 5:
         out.append(("weekly", at(9, 0)))
     # US open: 9:45 AM New York on a US weekday, shown in SGT (DST handled by zoneinfo)

@@ -41,14 +41,6 @@ WATCH = {
     "pce":          (2, "PCE inflation", r"\bpce\b|personal consumption expenditures|personal income", "pce", 0),
     "ppi":          (2, "producer prices PPI", r"producer prices?|\bppi\b|wholesale (prices|inflation)", "ppi", 0),
     "gdp":          (2, "US GDP economy", r"\bgdp\b|economy (grew|expanded|shrank|contracted)", "gdp", 0),
-    "mas_mps":      (1, "MAS monetary policy statement Singapore dollar", r"\bmas\b.*\b(policy|eases?|easing|tighten|unchanged|keeps?|holds?|leaves?)\b|singapore.*monetary policy", None, 60),
-    "sg_cpi":       (2, "Singapore core inflation", r"singapore.*(inflation|consumer prices)|core inflation", None, 20),
-    "sg_gdp":       (2, "Singapore GDP economy grew", r"singapore.*(\bgdp\b|economy (grew|expanded|shrank|contracted)|growth (forecast|estimate))", None, 25),
-    "sg_unemp":     (2, "Singapore unemployment rate", r"singapore.*(unemployment|jobless|retrenchment)", None, 45),
-    "tbill":        (2, "Singapore T-bill cut-off yield", r"t-bills?.*(cut-off|yield)|(cut-off|yield).*t-bills?", None, 10),
-    "ssb":          (2, "Singapore Savings Bond SSB", r"(\bssb\b|savings bonds?).*(%|rate|yield|interest|allot|oversubscribed)", None, 20),
-    "sg_banks":     (2, "DBS OCBC UOB results profit", r"\b(dbs|ocbc|uob)\b.*\b(profit|earnings|results|net income)\b", None, 45),
-    "reits":        (2, "REIT DPU results Singapore", r"\b(reit|trust)\b.*\b(dpu|distribution per unit)\b", None, 1),
 }
 MAG7 = {"NVDA": "Nvidia", "AAPL": "Apple", "MSFT": "Microsoft", "AMZN": "Amazon",
         "GOOGL": "Alphabet|Google", "META": "Meta", "TSLA": "Tesla"}
