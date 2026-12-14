@@ -54,3 +54,39 @@ def price_chart(sym, path):
     fig.savefig(path, facecolor=fig.get_facecolor())
     plt.close(fig)
     return True
+
+
+def mood_collage(photo_path, down, label, out_path):
+    """Ken 2026-12-15: a meme photo alone doesn't show if the news is good or
+    bad. Put the person's photo next to our own red "crashing portfolio" (or
+    green "surging") panel. Drawn here, so no one else's image is used."""
+    import random
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from PIL import Image
+    img = Image.open(photo_path).convert("RGB")
+    w, h = img.size
+    side = min(w, h)  # square crop, keep the top (faces are usually there)
+    img = img.crop(((w - side) // 2, 0, (w - side) // 2 + side, side)).resize((800, 800))
+    color = "#e53935" if down else "#2e7d32"
+    bg = "#16161c"
+    fig = plt.figure(figsize=(16, 8), dpi=100, facecolor=bg)
+    ax1 = fig.add_axes([0, 0, 0.5, 1]); ax1.imshow(img); ax1.axis("off")
+    ax2 = fig.add_axes([0.53, 0.12, 0.44, 0.62]); ax2.set_facecolor(bg)
+    random.seed(7)
+    y, ys = 100.0, []
+    for i in range(60):
+        y *= 1 + (random.uniform(-0.035, 0.012) if down else random.uniform(-0.012, 0.035))
+        ys.append(y)
+    ax2.plot(ys, color=color, linewidth=4)
+    ax2.fill_between(range(len(ys)), ys, min(ys) * 0.95, color=color, alpha=0.25)
+    for s in ax2.spines.values():
+        s.set_visible(False)
+    ax2.set_xticks([]); ax2.set_yticks([])
+    fig.text(0.75, 0.88, label, color=color, fontsize=72, weight="bold", ha="center", va="center")
+    fig.text(0.75, 0.06, "PORTFOLIO" , color="#cfcfd6", fontsize=22,
+             weight="bold", ha="center", va="center")
+    fig.savefig(out_path, facecolor=bg)
+    plt.close(fig)
+    return out_path

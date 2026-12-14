@@ -274,7 +274,21 @@ def send_meme(body):
     caption = html.escape(text, quote=False)
     photo = person_photo(person)
     if "--dry" in sys.argv:
-        print("meme:", text, "| person:", person, "| photo:", photo and os.path.getsize(photo)); return text
+        print("meme:", text, "| person:", person, "| photo:", photo and os.path.getsize(photo))
+        m = alerts.mood(text); print("mood:", m)
+        if photo and m in ("🔴🔴🔴", "🟢🟢🟢"):
+            charts.mood_collage(photo, m == "🔴🔴🔴", "-80%", os.path.join(HERE, "meme.png")); print("collage ok")
+        return text
+    m = alerts.mood(text)
+    if photo and m in ("🔴🔴🔴", "🟢🟢🟢"):  # show good/bad at a glance (Ken)
+        pm = re.search(r"[+-]?\d+(?:\.\d+)?%", text)
+        label = pm.group(0) if pm else ("CRASH" if m == "🔴🔴🔴" else "UP")
+        if label[0].isdigit():
+            label = ("-" if m == "🔴🔴🔴" else "+") + label
+        try:
+            photo = charts.mood_collage(photo, m == "🔴🔴🔴", label, os.path.join(HERE, "meme.png"))
+        except Exception as e:
+            log("collage failed, using the photo alone:", e)
     if photo and send_photo(photo, text):
         log("meme posted with photo of", person)
         return text
