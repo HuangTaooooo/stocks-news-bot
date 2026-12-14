@@ -185,7 +185,10 @@ def send_photo(path, caption, extra_html=""):
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r).get("ok", False)
+            res = json.load(r)
+        if res.get("ok"):  # keep the id so a bad post can be deleted by the bot
+            log("sent message_id", res["result"]["message_id"])
+        return res.get("ok", False)
     except Exception as e:
         log("Telegram error sendPhoto", e)
         return False
