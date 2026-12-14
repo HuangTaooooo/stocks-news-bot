@@ -5,6 +5,9 @@ on:
       text:
         description: "Meme text to reword and post"
         required: true
+      dry:
+        description: "--dry to test without posting"
+        default: ""
 jobs:
   post:
     runs-on: ubuntu-latest
@@ -16,4 +19,4 @@ jobs:
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TEXT: ${{ inputs.text }}
-        run: python3 newsbot.py --meme "$TEXT"
+        run: python3 newsbot.py --meme "$TEXT" ${{ inputs.dry }}

@@ -239,17 +239,29 @@ def is_repeat(state, title, extra=(), ask_ai=False):
 
 
 def person_photo(name):
-    """A real photo of a well-known person from Wikipedia (lead image), or ''."""
+    """Download a real photo of a well-known person (Wikipedia lead image);
+    returns a local file path or ''. Telegram can't fetch Wikimedia URLs itself."""
     if not name or len(name.split()) < 2:
         return ""
+    ua = {"User-Agent": "SteadyInvestorNewsBot/1.0 (https://github.com/HuangTaooooo/stocks-news-bot)"}
     try:
         url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(name.replace(" ", "_"))
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "newsbot/1.0"}), timeout=20) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=ua), timeout=20) as r:
             d = json.load(r)
         if d.get("type") != "standard":
             return ""
-        src = (d.get("thumbnail") or {}).get("source", "")
-        return re.sub(r"/\d+px-", "/800px-", src) if "/thumb/" in src else src
+        src = (d.get("originalimage") or d.get("thumbnail") or {}).get("source", "")
+        if not src or src.lower().endswith(".svg"):
+            return ""
+        with urllib.request.urlopen(urllib.request.Request(src, headers=ua), timeout=30) as r:
+            data = r.read()
+        if len(data) > 9_000_000:  # Telegram photo limit 10 MB: use the small version
+            src = (d.get("thumbnail") or {}).get("source", "")
+            with urllib.request.urlopen(urllib.request.Request(src, headers=ua), timeout=30) as r:
+                data = r.read()
+        path = os.path.join(HERE, "person.jpg")
+        open(path, "wb").write(data)
+        return path
     except Exception as e:
         log("no photo for", name, e)
         return ""
@@ -261,7 +273,9 @@ def send_meme(body):
     text, person = plain.rephrase(alerts.format_meme(body))
     caption = html.escape(text, quote=False)
     photo = person_photo(person)
-    if photo and telegram("sendPhoto", {"chat_id": CHANNEL, "photo": photo, "caption": caption, "parse_mode": "HTML"}):
+    if "--dry" in sys.argv:
+        print("meme:", text, "| person:", person, "| photo:", photo and os.path.getsize(photo)); return text
+    if photo and send_photo(photo, text):
         log("meme posted with photo of", person)
         return text
     gif = gifs.pick(text)
