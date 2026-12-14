@@ -137,8 +137,10 @@ def is_satire(text):
 
 SAME_PROMPT = """You check a news channel for repeats. Given a NEW headline and a list of headlines
 already posted in the last 24 hours, answer whether the NEW one reports the same story or event as any of them
-(even if from a different outlet, worded differently, or with a few extra details). A genuinely new development
-(e.g. a decision after a rumour, results after a preview) is NOT the same story.
+(even if from a different outlet, worded differently, or with a few extra details). Follow-ups and updates on the
+same ongoing story ARE the same story (e.g. "Trump signs spending bill to prevent shutdown" then "Shutdown averted,
+Trump to meet Xi"). Only a genuinely big new development (e.g. a shutdown actually starting after talks failed,
+a decision after a rumour) is NOT the same story.
 Reply with JSON only: {"same": true or false}"""
 
 
@@ -162,6 +164,37 @@ def same_story_ai(new, posted):
     return None
 
 
+ATTN_PROMPT = """You are the editor of a Telegram channel for ordinary US stock market investors.
+Ken, the owner, wants ONLY news that makes people stop scrolling, so readers never feel the channel is spam.
+Rate the NEWS from 1 to 10 for how attention-grabbing it is for a typical retail investor.
+9-10: Fed rate decision, CPI or jobs report surprise, a market crash or "$1 trillion wiped off stocks", record highs,
+  huge new tariffs or a trade war with China, a government shutdown actually STARTING, a scandal, arrest, death or exit
+  of a famous CEO (Jensen Huang, Elon Musk...), a giant company's shock news (export ban, huge fine, mega merger).
+7-8: big news about Big Tech or the whole market that people will talk about today.
+1-6: routine politics (bills signed, shutdown averted, meetings planned), trade talks or deals with smaller countries,
+  minor deals, appointments, previews, follow-ups to yesterday's story, anything people would shrug at.
+Reply with JSON only: {"score": number}"""
+
+
+def attention(text):
+    """1-10 from Gemini; None if no key or the model failed."""
+    if not TOKEN:
+        return None
+    for model in MODELS:
+        body = json.dumps({"model": model, "temperature": 0, "max_tokens": 500, "reasoning_effort": "low",
+                           "messages": [{"role": "system", "content": ATTN_PROMPT},
+                                        {"role": "user", "content": "NEWS: " + text}]}).encode()
+        req = urllib.request.Request(URL, data=body, headers={
+            "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            return float(json.loads(re.search(r"\{.*\}", out, re.S).group(0)).get("score"))
+        except Exception as e:
+            print("attention check failed:", model, str(e)[:120], file=sys.stderr)
+    return None
+
+
 if __name__ == "__main__":
     for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
-        print(h, "=>", judge(h))
+        print(h, "=>", judge(h), "| attention:", attention(h))

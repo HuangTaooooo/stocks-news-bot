@@ -22,6 +22,7 @@ MAX_POSTS = int(CONFIG.get("max_posts_per_run", 2))
 DAILY_LIMIT = int(CONFIG.get("daily_limit", 12))
 MIRROR_MAX = int(CONFIG.get("mirror_max_per_run", 6))
 BREAKING_MIN = int(CONFIG.get("breaking_min_score", 6))
+ATTENTION_MIN = float(CONFIG.get("attention_min", 8))  # Ken 2026-12-14: only news that grabs attention
 STATE_FILE = os.path.join(HERE, "state.json")
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 UA = {"User-Agent": "Mozilla/5.0 (newsbot)"}
@@ -397,6 +398,10 @@ def run_once(seen, first_run, preview=False):
             continue
         # the price line must be about what the post says, so it's read from the
         # rewritten text (a stray word like "gold" in the original can't sneak in)
+        att = plain.attention(plain_text)
+        if (att if att is not None else (8 if sc >= 8 else 0)) < ATTENTION_MIN:
+            log(f"SKIPPED (not attention-grabbing, {att}):", item["title"][:110])
+            continue
         if is_repeat(state, item["title"], ask_ai=True) or is_repeat(state, plain_text, ask_ai=False):
             log("SKIPPED (same story already posted in 24h):", item["title"][:110])
             continue

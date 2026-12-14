@@ -308,6 +308,11 @@ def mood(text):
     """Ken 2026-12-11: bad news must never get green. Any bad word wins;
     green only when the story is clearly good with nothing bad in it."""
     t = text.lower()
+    # "shutdown averted", "to avoid a 35% tariff": a bad thing that did NOT happen isn't bad news
+    t = re.sub(r"\b(avert(ed|s)?|avoid(ed|s)?|prevent(ed|s)?|end(ed|s)?|lift(ed|s)?|eas(e|ed|es)|without|no)\s+(an?\s+|the\s+)?"
+               r"(\w+\s+){0,2}(shutdown|tariffs?|recession|default|crash|strike|war|ban|sanctions?)\b", " ", t)
+    t = re.sub(r"\b(shutdown|tariffs?|recession|default|crash|strike|war|ban|sanctions?)\s+(was\s+|is\s+)?"
+               r"(averted|avoided|ended|lifted|eased|called off)\b", " ", t)
     bull = len(re.findall(BULL, t))
     bear = len(re.findall(BEAR, t))
     inv_good = inv_bad = 0
