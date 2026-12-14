@@ -14,6 +14,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify pillow
       - env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
