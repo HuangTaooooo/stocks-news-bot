@@ -224,7 +224,7 @@ def to_html(text):
     if re.match(r"^(📅|⏰)", body):  # calendar posts: bold the title line
         first, _, rest = body.partition("\n")
         return f"<b>{first}</b>" + (("\n" + rest) if rest else "")
-    return re.sub(r"^((?:🟢🟢🟢|🔴🔴🔴) )?JUST IN:", r"\1<b>JUST IN:</b>", body)
+    return re.sub(r"^((?:🟢🟢🟢|🔴🔴🔴|🟡🟡🟡) )?JUST IN:", r"\1<b>JUST IN:</b>", body)
 
 
 def with_context(alert, quote_line):
@@ -318,17 +318,20 @@ def mood(text):
             elif re.search(DOWN, sent):
                 inv_good += 1
                 bear = max(0, bear - len(re.findall(BEAR, sent)))  # "inflation fell" is good news
-    if inv_bad or bear:
+    bad, good = bool(inv_bad or bear), bool(bull or inv_good)
+    # Ken 2026-12-14: neutral or mixed (could be good or bad) = 🟡🟡🟡;
+    # a story with any bad sign is never green.
+    if bad and not good:
         return "🔴🔴🔴"
-    if bull or inv_good:
+    if good and not bad:
         return "🟢🟢🟢"
-    return ""
+    return "🟡🟡🟡"
 
 
 def with_mood(text):
     """Puts the marker in front of a JUST IN alert. Calendar posts and
     reminders (📅 ⏰) stay as they are."""
-    if re.match(r"^(📅|⏰|🟢|🔴|😂)", text):
+    if re.match(r"^(📅|⏰|🟢|🔴|🟡|😂)", text):
         return text
     m = mood(text)
     return f"{m} {text}" if m else text
