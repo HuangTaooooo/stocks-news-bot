@@ -281,6 +281,11 @@ def send_meme(body):
         m = alerts.mood(text); print("mood:", m)
         if photo and m in ("🔴🔴🔴", "🟢🟢🟢"):
             charts.mood_collage(photo, m == "🔴🔴🔴", "-80%", os.path.join(HERE, "meme.png")); print("collage ok")
+            import base64
+            from PIL import Image
+            im = Image.open(os.path.join(HERE, "meme.png")).convert("RGB"); im.thumbnail((800, 400))
+            im.save(os.path.join(HERE, "small.jpg"), quality=70)
+            print("IMGB64:" + base64.b64encode(open(os.path.join(HERE, "small.jpg"), "rb").read()).decode())
         return text
     m = alerts.mood(text)
     if photo and m in ("🔴🔴🔴", "🟢🟢🟢"):  # show good/bad at a glance (Ken)
