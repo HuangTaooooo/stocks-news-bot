@@ -316,7 +316,7 @@ SHORT = {"CapitaLand Integrated Commercial Trust": "CICT", "CapitaLand Ascendas 
          "Yangzijiang Shipbuilding": "Yangzijiang", "Hongkong Land": "HK Land", "Genting Singapore": "Genting SG"}
 
 
-LABELS = {"morning": "☀️ MORNING BRIEF (US close recap)", "midday": "🕛 SG MIDDAY",
+LABELS = {"weekahead": "📅 WEEK AHEAD", "morning": "☀️ MORNING BRIEF (US close recap)", "midday": "🕛 SG MIDDAY",
           "sgclose": "🔔 SG MARKET CLOSE", "usopen": "🇺🇸 US MARKET OPEN", "weekly": "📅 WEEKLY WRAP"}
 
 
@@ -563,7 +563,30 @@ def weekly():
     return compose("weekly", "🇺🇸", facts, "Weekly Wrap", bullets[:4], srcs, asof, disclaimer=True)
 
 
-BUILD = {"morning": morning, "midday": lambda: sg_post("midday"), "sgclose": lambda: sg_post("sgclose"),
+def week_ahead():
+    """Monday 8 AM (Ken 2026-12-14): a Friday close recap is stale after the
+    weekend, so Monday gets this week's key dates instead. No futures."""
+    now = datetime.now(SG)
+    mon = now.astimezone(ET).date()
+    mon = mon + timedelta(days=(7 - mon.weekday()) % 7) if mon.weekday() > 4 else mon - timedelta(days=mon.weekday())
+    ev = events_text(mon, mon + timedelta(days=4))
+    e = lambda s: html.escape(s, quote=False)
+    lines = ["<b>📅 WEEK AHEAD</b>", "<b>🇺🇸 Key US dates this week</b>", ""]
+    if ev:
+        lines += [e(x.replace("🇺🇸 ", "")) for x in ev[:8]]
+    else:
+        lines.append("A quiet week: no big US data releases or Big Tech earnings scheduled.")
+    lines += ["", "💡 Times are Singapore time. Recap of last week is in Saturday's Weekly Wrap."]
+    return "\n".join(lines)
+
+
+def last_us_session_recent(hours=24):
+    """True if the US market traded in the last `hours` (so an 8 AM recap is fresh)."""
+    q = safe_quote("^GSPC", "1d")
+    return bool(q) and time.time() - q["time"].timestamp() < hours * 3600
+
+
+BUILD = {"weekahead": week_ahead, "morning": morning, "midday": lambda: sg_post("midday"), "sgclose": lambda: sg_post("sgclose"),
          "usopen": usopen, "weekly": weekly}
 
 
@@ -574,7 +597,7 @@ def schedule(day_sg):
     at = lambda h, m: datetime(d.year, d.month, d.day, h, m, tzinfo=SG)
     out = []
     if d.weekday() < 5:
-        out += [("morning", at(8, 0))]  # Ken 2026-12-12: US-only channel (SG Midday/Close dropped)
+        out += [("weekahead" if d.weekday() == 0 else "morning", at(8, 0))]  # Monday: week ahead  # Ken 2026-12-12: US-only channel (SG Midday/Close dropped)
     if d.weekday() == 5:
         out.append(("weekly", at(9, 0)))
     # US open: 9:45 AM New York on a US weekday, shown in SGT (DST handled by zoneinfo)
@@ -631,6 +654,10 @@ def main():
     except Exception:
         st = {}
     for kind, key in due(st):
+        if kind == "morning" and not last_us_session_recent(24):
+            log("no US session in the last 24h (holiday), skipping close recap", key)
+            st.setdefault("briefs_done", []).append(key)
+            continue
         if kind == "usopen" and not us_market_open_today():
             log("US market closed today (holiday), skipping", key)
             st.setdefault("briefs_done", []).append(key)
