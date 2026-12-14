@@ -57,36 +57,47 @@ def price_chart(sym, path):
 
 
 def mood_collage(photo_path, down, label, out_path):
-    """Ken 2026-12-15: a meme photo alone doesn't show if the news is good or
-    bad. Put the person's photo next to our own red "crashing portfolio" (or
-    green "surging") panel. Drawn here, so no one else's image is used."""
+    """Ken 2026-12-15 (daytradingIG style): one image, 50/50 edge to edge.
+    Left: the person's photo. Right: our own glowing red crash line (or green
+    surge) on a dark grid with volume bars. No text on the image."""
     import random
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    import numpy as np
     from PIL import Image
+    W, H = 1600, 900
     img = Image.open(photo_path).convert("RGB")
     w, h = img.size
-    side = min(w, h)  # square crop, keep the top (faces are usually there)
-    img = img.crop(((w - side) // 2, 0, (w - side) // 2 + side, side)).resize((800, 800))
-    color = "#e53935" if down else "#2e7d32"
-    bg = "#16161c"
-    fig = plt.figure(figsize=(16, 8), dpi=100, facecolor=bg)
+    tw, th = W // 2, H  # cover-crop to the left half, keep the top (faces)
+    scale = max(tw / w, th / h)
+    img = img.resize((int(w * scale) + 1, int(h * scale) + 1))
+    x0 = (img.size[0] - tw) // 2
+    y0 = min(int((img.size[1] - th) * 0.15), img.size[1] - th)
+    img = img.crop((x0, y0, x0 + tw, y0 + th))
+    fig = plt.figure(figsize=(W / 100, H / 100), dpi=100)
     ax1 = fig.add_axes([0, 0, 0.5, 1]); ax1.imshow(img); ax1.axis("off")
-    ax2 = fig.add_axes([0.53, 0.12, 0.44, 0.62]); ax2.set_facecolor(bg)
-    random.seed(7)
-    y, ys = 100.0, []
-    for i in range(60):
-        y *= 1 + (random.uniform(-0.035, 0.012) if down else random.uniform(-0.012, 0.035))
-        ys.append(y)
-    ax2.plot(ys, color=color, linewidth=4)
-    ax2.fill_between(range(len(ys)), ys, min(ys) * 0.95, color=color, alpha=0.25)
-    for s in ax2.spines.values():
-        s.set_visible(False)
-    ax2.set_xticks([]); ax2.set_yticks([])
-    fig.text(0.75, 0.88, label, color=color, fontsize=72, weight="bold", ha="center", va="center")
-    fig.text(0.75, 0.06, "PORTFOLIO" , color="#cfcfd6", fontsize=22,
-             weight="bold", ha="center", va="center")
-    fig.savefig(out_path, facecolor=bg)
+    ax2 = fig.add_axes([0.5, 0, 0.5, 1]); ax2.axis("off")
+    line = "#ff3b30" if down else "#34ff6a"
+    dark = (np.array([0.18, 0.02, 0.03]) if down else np.array([0.02, 0.15, 0.05]))
+    grad = np.linspace(1.0, 0.35, 256)[:, None, None] * dark  # lighter top, darker bottom
+    ax2.imshow(np.repeat(grad, 2, axis=1), extent=[0, 100, 0, 100], aspect="auto", zorder=0)
+    for g in range(0, 101, 10):  # faint grid
+        ax2.axhline(g, color=line, alpha=0.08, linewidth=1, zorder=1)
+        ax2.axvline(g, color=line, alpha=0.08, linewidth=1, zorder=1)
+    random.seed(11)
+    n, y, xs, ys = 90, 88.0 if down else 30.0, [], []
+    for k in range(n):
+        xs.append(k * 100 / (n - 1)); ys.append(y)
+        jump = random.uniform(-3.2, 2.4) if down else random.uniform(-2.4, 3.2)
+        y = max(25, min(92, y + jump - (0.35 if down else -0.35)))
+    for lw, a in ((22, 0.06), (13, 0.12), (7, 0.28), (3.2, 1.0)):  # glow
+        ax2.plot(xs, ys, color=line if lw > 3 else ("#ff5a4f" if down else "#5dff86"), linewidth=lw, alpha=a,
+                 solid_capstyle="round", solid_joinstyle="round", zorder=3)
+    for k in range(60):  # volume bars
+        hgt = random.uniform(2, 14) * (1.6 if random.random() < 0.15 else 1)
+        ax2.bar(k * 100 / 59, hgt, width=1.1, bottom=0, color=line, alpha=0.22, zorder=2)
+    ax2.set_xlim(0, 100); ax2.set_ylim(0, 100)
+    fig.savefig(out_path, dpi=100)
     plt.close(fig)
     return out_path
