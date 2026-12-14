@@ -222,7 +222,13 @@ def events_text(start, end):
     while day <= end:
         if day.weekday() < 5:
             for cap, sym, name, when in events.big_earnings(day.isoformat())[:4]:
-                out.append(f"🇺🇸 ${sym} earnings ({day.strftime('%a %d %b')}{', ' + when if when else ''})")
+                if when == "after the close":  # ~4 PM New York = early next morning in Singapore
+                    sgt = f"{(day + timedelta(days=1)).strftime('%a %d %b')}, early morning SGT"
+                elif when == "before the open":
+                    sgt = f"{day.strftime('%a %d %b')}, evening SGT"
+                else:
+                    sgt = f"{day.strftime('%a %d %b')}, US date"
+                out.append(f"🇺🇸 ${sym} earnings ({sgt})")
         day += timedelta(days=1)
     return out
 
