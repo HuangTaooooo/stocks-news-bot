@@ -1,0 +1,19 @@
+name: Post one meme (reworded, photo of the person)
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "Meme text to reword and post"
+        required: true
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TEXT: ${{ inputs.text }}
+        run: python3 newsbot.py --meme "$TEXT"

@@ -238,6 +238,38 @@ def is_repeat(state, title, extra=(), ask_ai=False):
     return False
 
 
+def person_photo(name):
+    """A real photo of a well-known person from Wikipedia (lead image), or ''."""
+    if not name or len(name.split()) < 2:
+        return ""
+    try:
+        url = "https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(name.replace(" ", "_"))
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "newsbot/1.0"}), timeout=20) as r:
+            d = json.load(r)
+        if d.get("type") != "standard":
+            return ""
+        src = (d.get("thumbnail") or {}).get("source", "")
+        return re.sub(r"/\d+px-", "/800px-", src) if "/thumb/" in src else src
+    except Exception as e:
+        log("no photo for", name, e)
+        return ""
+
+
+def send_meme(body):
+    """Ken 2026-12-14: memes in our own words, no label, with a real picture
+    of the person it's about (else a reaction GIF, else text)."""
+    text, person = plain.rephrase(alerts.format_meme(body))
+    caption = html.escape(text, quote=False)
+    photo = person_photo(person)
+    if photo and telegram("sendPhoto", {"chat_id": CHANNEL, "photo": photo, "caption": caption, "parse_mode": "HTML"}):
+        log("meme posted with photo of", person)
+        return text
+    gif = gifs.pick(text)
+    if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif, "caption": caption, "parse_mode": "HTML"}):
+        return text
+    return text if telegram("sendMessage", {"chat_id": CHANNEL, "text": caption, "parse_mode": "HTML"}) else ""
+
+
 def load_state():
     today = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 8 * 3600))  # Singapore day
     try:
@@ -339,10 +371,9 @@ def run_once(seen, first_run, preview=False):
         # joke instead of JUST IN news, so readers don't take it as fact.
         joke = alerts.looks_satire(body) or (ok and plain.is_satire(body) is True)
         if ok and joke:
-            text = alerts.format_meme(body)
-            if text:
-                log("meme (satire, labelled as a joke):", item["title"][:100])
-                mirror_out.append((text, item))
+            if alerts.format_meme(body):
+                log("meme:", item["title"][:100])
+                mirror_out.append(("\x00MEME" + body, item))
             continue
         if ok:
             ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
@@ -357,14 +388,19 @@ def run_once(seen, first_run, preview=False):
         if alerts.is_advice(item.get("full") or item["title"]):
             log("skipped (mirror reads like advice):", item["title"][:100])
             continue
-        mirror_out.append((alerts.format_mirror(body), item))
+        new, _ = plain.rephrase(body)  # our own words, never a copy (Ken)
+        mirror_out.append((alerts.format_mirror(new), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
         for text, _ in mirror_out[:10]:
-            print(text + "\n")
+            print(("[meme] " + plain.rephrase(text[5:])[0]) if text.startswith("\x00MEME") else text, "\n")
     else:
         for text, item in mirror_out[:MIRROR_MAX]:
-            if send(text):
+            if text.startswith("\x00MEME"):
+                text = send_meme(text[5:])
+            elif not send(text):
+                text = ""
+            if text:
                 log("posted (mirror):", text[:120])
                 state["recent"] = (state["recent"] + [item["title"]])[-40:]
                 remember(state, item["title"], text)
@@ -433,6 +469,8 @@ def main():
         if not ok:
             sys.exit("Not posted: the self-check didn't confirm it.")
         sys.exit(0 if send(text) else 1)
+    if "--meme" in sys.argv:  # one hand-picked meme, re-worded, with a photo of the person
+        sys.exit(0 if send_meme(sys.argv[sys.argv.index("--meme") + 1]) else 1)
     if "--test" in sys.argv:
         sys.exit(0 if send("Test post: news bot is connected ✅") else 1)
     seen = load_seen()

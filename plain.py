@@ -195,6 +195,37 @@ def attention(text):
     return None
 
 
+REPHRASE_PROMPT = """You repost a post from another stock-market Telegram channel in YOUR OWN words, so it is never a copy.
+Rewrite it as 1-2 short, punchy sentences, same meaning. Keep every number, $TICKER and name exactly as written.
+Do NOT add any fact, number or name. No emoji, no hashtags, no links, no "JUST IN", no labels like "meme" or "joke".
+Also give the full name of the ONE real person the post is mainly about (e.g. "Eric Trump", "Jim Cramer"), or "" if none.
+Reply with JSON only: {"text": "...", "person": "..."}"""
+
+
+def rephrase(text):
+    """(our own wording, main person or ''). Falls back to the original wording."""
+    if not TOKEN:
+        return text, ""
+    for model in MODELS:
+        body = json.dumps({"model": model, "temperature": 0.4, "max_tokens": 800, "reasoning_effort": "low",
+                           "messages": [{"role": "system", "content": REPHRASE_PROMPT},
+                                        {"role": "user", "content": text[:1500]}]}).encode()
+        req = urllib.request.Request(URL, data=body, headers={
+            "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=45) as r:
+                out = json.loads(r.read())["choices"][0]["message"]["content"]
+            res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
+            new = (res.get("text") or "").strip().strip('"')
+            person = (res.get("person") or "").strip()
+            if new and len(new) <= 400 and nums(new) <= nums(text):  # self-check: no invented numbers
+                return new, person
+            return text, person
+        except Exception as e:
+            print("rephrase failed:", model, str(e)[:120], file=sys.stderr)
+    return text, ""
+
+
 if __name__ == "__main__":
     for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
         print(h, "=>", judge(h), "| attention:", attention(h))

@@ -207,12 +207,9 @@ def looks_satire(text):
 
 
 def format_meme(text):
-    """Same clean-up as format_mirror, but labelled as a joke."""
+    """Ken 2026-12-14: memes go out plain, no "joke" label (it sounds bot-like)."""
     out = format_mirror(text)
-    if not out:
-        return ""
-    out = re.sub(r"^JUST IN:\s*", "", out)
-    return f"{MEME_LABEL} {out}"
+    return re.sub(r"^JUST IN:\s*", "", out) if out else ""
 
 
 def to_html(text):
