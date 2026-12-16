@@ -119,17 +119,25 @@ def agrees(mood, pct):
 
 
 def stock_chart(sym, mood, path):
-    """5-day 15-min chart drawn without overnight/weekend gaps, coloured by the
-    real move (since the previous close). "" if it would contradict the post."""
-    pts, meta = _yahoo(sym, "5d", "15m")
+    """Chart of the latest move only, so the line's direction always matches its
+    colour: the latest US session for stocks, the last 24h for crypto. Drawn
+    without gaps, coloured by the real move. "" if it would contradict the post."""
+    pts, meta = _yahoo(sym, "5d", "5m")
     if len(pts) < 20:
         return ""
-    prev = meta.get("chartPreviousClose") or pts[0][1]
     last = meta.get("regularMarketPrice") or pts[-1][1]
-    # today's move: last price vs the close before the latest session
-    days = sorted({d.date() for d, _ in pts})
-    before = [c for d, c in pts if d.date() < days[-1]]
-    base = before[-1] if before else prev
+    if sym.endswith("-USD"):  # trades 24/7
+        cut = pts[-1][0].timestamp() - 86400
+        base = [c for d, c in pts if d.timestamp() <= cut][-1:] or [pts[0][1]]
+        pts = [(d, c) for d, c in pts if d.timestamp() > cut]
+        base, when = base[0], "in 24 hours"
+    else:
+        day = pts[-1][0].date()
+        before = [c for d, c in pts if d.date() < day]
+        base = before[-1] if before else (meta.get("chartPreviousClose") or pts[0][1])
+        pts = [(d, c) for d, c in pts if d.date() == day]
+        when = "today" if day == datetime.now(timezone.utc).date() else day.strftime("on %a %d %b")
+    pts = [(pts[0][0], base)] + pts + [(pts[-1][0], last)]
     pct = (last / base - 1) * 100
     if not agrees(mood, pct):
         print(f"{sym} moved {pct:+.1f}%, disagrees with the post, using mood card")
@@ -149,12 +157,10 @@ def stock_chart(sym, mood, path):
         side.set_visible(False)
     ax.yaxis.tick_right(); ax.tick_params(colors="#9a9aa6", labelsize=11)
     ax.grid(color="#23232c", linewidth=0.8)
-    starts = [i for i in range(len(pts)) if i == 0 or pts[i][0].date() != pts[i - 1][0].date()]
-    ax.set_xticks(starts); ax.set_xticklabels([pts[i][0].strftime("%a %d %b") for i in starts], ha="left")
+    ax.set_xticks([])
     import charts
     name = charts.NAMES.get(sym, sym.replace("-USD", ""))
     fig.text(0.04, 0.92, f"{name}  {last:,.2f}", color="white", fontsize=30, weight="bold")
-    when = "today" if days[-1] == datetime.now(timezone.utc).date() else days[-1].strftime("on %a %d %b")
     fig.text(0.04, 0.85, f"{pct:+.1f}% {when}", color=col, fontsize=20, weight="bold")
     fig.savefig(path, facecolor=BG); p.close(fig)
     return path
