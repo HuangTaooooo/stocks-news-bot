@@ -6,7 +6,9 @@ pick(text, mood) -> path of a PNG, or "" if nothing could be drawn.
   Bitcoin story           -> Bitcoin quarterly returns table (this quarter boxed)
   whole-market story      -> live S&P 500 heat map with the headline on it
   story about a person    -> their photo + glowing red/green line (newsbot.send_meme style)
-  one big stock / gold..  -> 30-day price chart in the mood colour
+  one big stock / gold..  -> 5-day price chart, colour from the real move
+Every data picture must agree with the post's colour: if the live data moves
+the other way (e.g. green post, red heat map), we use the mood card instead.
   anything else           -> mood card: glowing line + the headline in big letters
 """
 import json, os, re, textwrap, time, urllib.parse, urllib.request
@@ -111,6 +113,53 @@ def _yahoo(sym, rng, interval):
     return [(datetime.fromtimestamp(t, timezone.utc), c) for t, c in zip(ts, cl) if c], res["meta"]
 
 
+def agrees(mood, pct):
+    """True if a real move of pct% matches the post's colour (yellow: anything)."""
+    return mood not in ("🔴🔴🔴", "🟢🟢🟢") or (pct < 0) == (mood == "🔴🔴🔴")
+
+
+def stock_chart(sym, mood, path):
+    """5-day 15-min chart drawn without overnight/weekend gaps, coloured by the
+    real move (since the previous close). "" if it would contradict the post."""
+    pts, meta = _yahoo(sym, "5d", "15m")
+    if len(pts) < 20:
+        return ""
+    prev = meta.get("chartPreviousClose") or pts[0][1]
+    last = meta.get("regularMarketPrice") or pts[-1][1]
+    # today's move: last price vs the close before the latest session
+    days = sorted({d.date() for d, _ in pts})
+    before = [c for d, c in pts if d.date() < days[-1]]
+    base = before[-1] if before else prev
+    pct = (last / base - 1) * 100
+    if not agrees(mood, pct):
+        print(f"{sym} moved {pct:+.1f}%, disagrees with the post, using mood card")
+        return ""
+    col = RED if pct < 0 else GREEN
+    ys = [c for _, c in pts]
+    xs = list(range(len(ys)))
+    p = plt()
+    fig = p.figure(figsize=(12, 7), dpi=100, facecolor=BG)
+    ax = fig.add_axes([0.04, 0.1, 0.84, 0.68]); ax.set_facecolor(BG)
+    for w, a in ((10, 0.06), (6, 0.12), (3, 0.3)):
+        ax.plot(xs, ys, color=col, linewidth=w, alpha=a, solid_capstyle="round")
+    ax.plot(xs, ys, color=col, linewidth=2)
+    ax.fill_between(xs, ys, min(ys), color=col, alpha=0.10)
+    ax.set_ylim(min(ys) * 0.997, max(ys) * 1.003); ax.set_xlim(0, len(ys) - 1)
+    for side in ax.spines.values():
+        side.set_visible(False)
+    ax.yaxis.tick_right(); ax.tick_params(colors="#9a9aa6", labelsize=11)
+    ax.grid(color="#23232c", linewidth=0.8)
+    starts = [i for i in range(len(pts)) if i == 0 or pts[i][0].date() != pts[i - 1][0].date()]
+    ax.set_xticks(starts); ax.set_xticklabels([pts[i][0].strftime("%a %d %b") for i in starts], ha="left")
+    import charts
+    name = charts.NAMES.get(sym, sym.replace("-USD", ""))
+    fig.text(0.04, 0.92, f"{name}  {last:,.2f}", color="white", fontsize=30, weight="bold")
+    when = "today" if days[-1] == datetime.now(timezone.utc).date() else days[-1].strftime("on %a %d %b")
+    fig.text(0.04, 0.85, f"{pct:+.1f}% {when}", color=col, fontsize=20, weight="bold")
+    fig.savefig(path, facecolor=BG); p.close(fig)
+    return path
+
+
 def returns_table(sym, title, quarterly, mood, path, first_year):
     """Green/red returns table like daytradingIG's, current period boxed in the mood colour."""
     pts, meta = _yahoo(sym, "max", "1mo")
@@ -124,6 +173,8 @@ def returns_table(sym, title, quarterly, mood, path, first_year):
     for prev, cur in zip(keys, keys[1:]):
         ret[cur] = (last[cur] / last[prev] - 1) * 100
     now = keys[-1]
+    if not agrees(mood, ret.get(now, 0)):
+        return ""  # e.g. a green Bitcoin post in a red quarter: the table would say the opposite
     years = [y for y in range(now[0], first_year - 1, -1)]
     cols = 4 if quarterly else 12
     heads = ["Q1", "Q2", "Q3", "Q4"] if quarterly else [m for m in "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()]
@@ -158,6 +209,10 @@ def market_heatmap(text, mood, path):
     stocks = heatmap.live(heatmap.load())
     if len(stocks) < 400:
         return ""
+    ups = sum(1 for x in stocks if x["pct"] > 0) / len(stocks)
+    if (mood == "🔴🔴🔴" and ups > 0.5) or (mood == "🟢🟢🟢" and ups < 0.5):
+        print("heat map colour disagrees with the post, using mood card")
+        return ""
     raw = os.path.join(HERE, "hm_raw.png")
     heatmap.draw(stocks, f"S&P 500 · {time.strftime('%d %b %Y', time.gmtime())}", raw)
     p = plt()
@@ -184,8 +239,9 @@ def pick(text, mood, person_photo=""):
     try:
         if BTC.search(text):
             q = (datetime.now(timezone.utc).month - 1) // 3 + 1
-            return returns_table("BTC-USD", f"Bitcoin quarterly returns · Q{q} {datetime.now(timezone.utc).year} so far",
-                                 True, mood, out, 2015)
+            path = returns_table("BTC-USD", f"Bitcoin quarterly returns · Q{q} {datetime.now(timezone.utc).year} so far",
+                                 True, mood, out, 2015) or stock_chart("BTC-USD", mood, out)
+            return path or mood_card(text, mood, out)
         if person_photo and mood in ("🔴🔴🔴", "🟢🟢🟢"):
             import charts
             return charts.mood_collage(person_photo, mood == "🔴🔴🔴", "", out)
@@ -193,9 +249,9 @@ def pick(text, mood, person_photo=""):
             path = market_heatmap(text, mood, out)
             if path:
                 return path
-        import verify, charts
+        import verify
         syms = [s for s in verify.assets_in(text) if not s.startswith("^")]
-        if syms and charts.price_chart(syms[0], out, colour(mood)):
+        if syms and stock_chart(syms[0], mood, out):
             return out
         return mood_card(text, mood, out)
     except Exception as e:

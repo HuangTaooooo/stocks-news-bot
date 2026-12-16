@@ -11,6 +11,8 @@ SAMPLES = [
     ("🟢🟢🟢 JUST IN: 🇺🇸 Nvidia shares jumped 6% after record data center sales.", "🟢🟢🟢", ""),
     ("🔴🔴🔴 JUST IN: 🇺🇸 Elon Musk sold $5 billion of Tesla stock.", "🔴🔴🔴", "Elon Musk"),
     ("🟡🟡🟡 JUST IN: 🇺🇸 The Fed held interest rates steady and said it will wait for more data.", "🟡🟡🟡", ""),
+    ("🔴🔴🔴 JUST IN: 🇺🇸 Nvidia shares fell 5% after China banned its chips.", "🔴🔴🔴", ""),
+    ("🟢🟢🟢 JUST IN: 🪙 Bitcoin jumped back above $50,000.", "🟢🟢🟢", ""),
     ("🔴🔴🔴 JUST IN: 🇺🇸 US inflation jumped to 3.4% in November, the highest in 2 years.", "🔴🔴🔴", ""),
 ]
 for i, (text, mood, person) in enumerate(SAMPLES):
