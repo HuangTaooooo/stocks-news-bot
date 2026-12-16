@@ -91,7 +91,9 @@ def mood_card(text, mood, path):
     if mood == "🟡🟡🟡":  # mixed: a choppy sideways line
         import random
         random.seed(5); xs = [k * 100 / 89 for k in range(90)]
-        ys = [55 + random.uniform(-9, 9) for _ in xs]
+        y, ys = 55.0, []
+        for _ in xs:  # sideways random walk, pulled back to the middle
+            ys.append(y); y += random.uniform(-2.8, 2.8) + (55 - y) * 0.12
         for lw, a in ((22, 0.06), (13, 0.12), (7, 0.28), (3.2, 1.0)):
             ax.plot(xs, ys, color=col, linewidth=lw, alpha=a, zorder=3)
     else:
