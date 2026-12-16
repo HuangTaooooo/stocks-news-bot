@@ -1,0 +1,11 @@
+name: Preview post pictures (never posts)
+on:
+  workflow_dispatch:
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify pillow
+      - run: python3 tools/picture_preview.py

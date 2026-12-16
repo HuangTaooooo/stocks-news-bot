@@ -8,7 +8,7 @@ NAMES = {"BTC-USD": "Bitcoin", "ETH-USD": "Ethereum", "^GSPC": "S&P 500", "^IXIC
          "^DJI": "Dow Jones", "^RUT": "Russell 2000", "GC=F": "Gold", "CL=F": "Crude oil", "^VIX": "VIX"}
 
 
-def price_chart(sym, path):
+def price_chart(sym, path, color=None):
     """Draw a 30-day chart to path. Returns True if drawn."""
     try:
         import matplotlib
@@ -31,7 +31,7 @@ def price_chart(sym, path):
         return False
     xs, ys = zip(*pts)
     up = ys[-1] >= ys[0]
-    color = "#2fbf71" if up else "#e5484d"
+    color = color or ("#2fbf71" if up else "#e5484d")
     pct = (ys[-1] / ys[0] - 1) * 100
     fig, ax = plt.subplots(figsize=(10, 5.6), dpi=110, facecolor="#16161c")
     ax.set_facecolor("#16161c")
