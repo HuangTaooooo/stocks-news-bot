@@ -13,14 +13,23 @@ CONFIG = json.load(open(os.path.join(HERE, "config.json")))
 TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/130.0 Safari/537.36",
-      "Accept": "application/json, text/plain, */*"}
+      "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+      "Origin": "https://www.nasdaq.com", "Referer": "https://www.nasdaq.com/"}
 SP500_CSV = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
 SCREENER = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=10000&download=true"
 
 
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
-        return r.read().decode()
+def get(url, tries=4):
+    """Nasdaq's screener sometimes hangs from GitHub runners: retry a few times."""
+    for n in range(tries):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                return r.read().decode()
+        except Exception as e:
+            print(f"fetch failed ({n + 1}/{tries}): {url[:60]} {e}")
+            if n == tries - 1:
+                raise
+            time.sleep(5 * (n + 1))
 
 
 def key(sym):
