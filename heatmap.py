@@ -199,10 +199,98 @@ def big_day():
         st["bigday_n"] = n + 1
         json.dump(st, open(path, "w"))
     caption = f"{head}\n\n{idx}"
-    draw(stocks, f"S&P 500 heat map · {now:%a %d %b %Y}", os.path.join(HERE, "heatmap.png"))
+    draw_logos(stocks, os.path.join(HERE, "heatmap.png"))  # Ken 2026-12-18 style
     if "--no-post" in sys.argv:
         print(caption); return
     print("big day posted" if post(os.path.join(HERE, "heatmap.png"), caption) else "big day post failed")
+
+
+LOGO_DIR = os.path.join(HERE, ".logos")
+
+
+def logo(sym):
+    """Company logo (PNG, transparent) or None. Cached on disk for the run."""
+    from PIL import Image
+    os.makedirs(LOGO_DIR, exist_ok=True)
+    f = os.path.join(LOGO_DIR, sym + ".png")
+    if not os.path.exists(f):
+        s = sym.replace(".", "-")
+        for url in (f"https://companiesmarketcap.com/img/company-logos/256/{s}.png",
+                    f"https://companiesmarketcap.com/img/company-logos/64/{s}.png",
+                    f"https://financialmodelingprep.com/image-stock/{s}.png"):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=15) as r:
+                    data = r.read()
+                if len(data) > 200:
+                    open(f, "wb").write(data); break
+            except Exception:
+                pass
+        else:
+            open(f, "wb").close()
+    try:
+        return Image.open(f).convert("RGBA") if os.path.getsize(f) else None
+    except Exception:
+        return None
+
+
+def tile_colour(pct):
+    """daytradingIG-style shades: bigger move = brighter green / red."""
+    g = max(0.0, min(1.0, abs(pct) / 3.0))
+    if abs(pct) < 0.05:
+        return (62, 62, 70)
+    lo, hi = ((38, 92, 44), (92, 206, 92)) if pct > 0 else ((110, 36, 36), (232, 70, 66))
+    return tuple(int(a + (b - a) * (0.25 + 0.75 * g)) for a, b in zip(lo, hi))
+
+
+def draw_logos(stocks, path, W=1600, H=900):
+    """Heat map like the one Ken likes: one treemap by market cap (no sector
+    boxes), each tile with the company logo in a white circle, ticker and %."""
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image, ImageDraw, ImageFont
+    fdir = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
+    font = lambda n: ImageFont.truetype(os.path.join(fdir, "DejaVuSans-Bold.ttf"), max(6, int(n)))
+    st = sorted(stocks, key=lambda x: -x["cap"])
+    rects = squarify.squarify(squarify.normalize_sizes([x["cap"] for x in st], W, H), 0, 0, W, H)
+    big = [x["sym"] for x, r in zip(st, rects) if min(r["dx"], r["dy"]) >= 14]
+    with ThreadPoolExecutor(16) as ex:
+        logos = dict(zip(big, ex.map(logo, big)))
+    S = 2  # draw at 2x, then shrink for smooth edges
+    img = Image.new("RGB", (W * S, H * S), (20, 20, 24))
+    d = ImageDraw.Draw(img)
+    for x, r in zip(st, rects):
+        x0, y0, w, h = (v * S for v in (r["x"], r["y"], r["dx"], r["dy"]))
+        col = tile_colour(x["pct"])
+        d.rectangle([x0, y0, x0 + w, y0 + h], fill=col, outline=tuple(int(c * 0.72) for c in col), width=2 * S)
+        m = min(w, h) / S
+        if m < 14:
+            continue
+        lg = logos.get(x["sym"])
+        show_text = m >= 34
+        dia = int(min(w, h) * (0.32 if show_text else 0.66))
+        txt = font(min(w, h) * 0.105)
+        lines = [x["sym"], f"{x['pct']:+.2f}%"] if show_text else []
+        th = sum(d.textbbox((0, 0), t, font=txt)[3] for t in lines) + (len(lines) - 1) * 4 * S
+        top = y0 + (h - dia - (th + 8 * S if lines else 0)) / 2
+        cx = x0 + w / 2
+        # logo in a white circle
+        circ = Image.new("L", (dia, dia), 0); ImageDraw.Draw(circ).ellipse([0, 0, dia - 1, dia - 1], fill=255)
+        disc = Image.new("RGBA", (dia, dia), (255, 255, 255, 255))
+        if lg is not None:
+            inner = int(dia * 0.68)
+            l2 = lg.copy(); l2.thumbnail((inner, inner), Image.LANCZOS)
+            disc.alpha_composite(l2, ((dia - l2.width) // 2, (dia - l2.height) // 2))
+        else:
+            f2 = font(dia * 0.42); t = x["sym"][:1]
+            bb = ImageDraw.Draw(disc).textbbox((0, 0), t, font=f2)
+            ImageDraw.Draw(disc).text(((dia - bb[2]) / 2, (dia - bb[3]) / 2 - bb[1] / 2), t, font=f2, fill=col)
+        img.paste(disc.convert("RGB"), (int(cx - dia / 2), int(top)), circ)
+        y = top + dia + 8 * S
+        for t in lines:
+            bb = d.textbbox((0, 0), t, font=txt)
+            d.text((cx - bb[2] / 2, y), t, font=txt, fill=(255, 255, 255))
+            y += bb[3] + 4 * S
+    img.resize((W, H), Image.LANCZOS).save(path)
+    return path
 
 
 def manual(text, dry, quiet=False):
@@ -220,7 +308,7 @@ def manual(text, dry, quiet=False):
     idx = " · ".join(f"{n} {q['pct']:+.1f}%" for n, q in qs if q and q.get("pct") is not None)
     now = datetime.now(ZoneInfo("America/New_York"))
     out = os.path.join(HERE, "heatmap.png")
-    draw(stocks, f"S&P 500 heat map · {now:%a %d %b %Y}", out)
+    draw_logos(stocks, out)
     caption = f"<b>{_h.escape(text)}</b>\n\n{idx}"
     print("CAPTION:", caption)
     if dry:

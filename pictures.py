@@ -222,7 +222,7 @@ def market_heatmap(text, mood, path):
         print("heat map colour disagrees with the post, using mood card")
         return ""
     raw = os.path.join(HERE, "hm_raw.png")
-    heatmap.draw(stocks, f"S&P 500 · {time.strftime('%d %b %Y', time.gmtime())}", raw)
+    heatmap.draw_logos(stocks, raw)
     p = plt()
     import numpy as np
     img = p.imread(raw)
