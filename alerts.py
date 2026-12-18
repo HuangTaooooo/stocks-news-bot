@@ -372,3 +372,20 @@ ADVICE = re.compile(r"\b(strong buy|buy rating|sell rating|hold rating|rated (a 
 
 def is_advice(text):
     return bool(ADVICE.search(text))
+
+
+GREETING = re.compile(r"^\W*(happy (mon|tues|wednes|thurs|fri)day|good morning|gm)\b[\w ,.!]{0,25}$", re.I)
+DAY_EMOJI = {"monday": "☕", "tuesday": "📈", "wednesday": "🐪", "thursday": "💪", "friday": "🍻"}
+
+
+def greeting(text):
+    """daytradingIG's "Happy Friday, everyone." posts (they come with a heat map).
+    Returns our own caption, or "" if the post isn't a greeting (Ken 2026-12-18)."""
+    t = (text or "").strip()
+    if not GREETING.match(t):
+        return ""
+    m = re.search(r"happy (\w+day)", t, re.I)
+    if m:
+        day = m.group(1).lower()
+        return f"Happy {day.title()}, everyone! {DAY_EMOJI.get(day, '👋')}"
+    return "Good morning, everyone! ☀️"

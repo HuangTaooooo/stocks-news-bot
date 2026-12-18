@@ -46,7 +46,14 @@ def num(x):
 def load():
     members = {key(r["Symbol"]): (r["Symbol"], r["GICS Sector"])
                for r in csv.DictReader(io.StringIO(get(SP500_CSV)))}
-    rows = json.loads(get(SCREENER))["data"]["rows"]
+    try:
+        rows = json.loads(get(SCREENER, tries=2))["data"]["rows"]
+    except Exception as e:
+        # Nasdaq blocks GitHub runners some days (2026-12-18): sizes from
+        # companiesmarketcap.com instead; % moves come from live() (Yahoo).
+        print("screener failed, using companiesmarketcap.com sizes:", e)
+        rows = [{"symbol": r["Symbol"], "marketCap": r["marketcap"], "pctchange": "0"}
+                for r in csv.DictReader(io.StringIO(get("https://companiesmarketcap.com/?download=csv")))]
     stocks = []
     for r in rows:
         k = key(r.get("symbol", ""))
@@ -198,7 +205,7 @@ def big_day():
     print("big day posted" if post(os.path.join(HERE, "heatmap.png"), caption) else "big day post failed")
 
 
-def manual(text, dry):
+def manual(text, dry, quiet=False):
     """One-off post Ken asks for (e.g. "Happy Friday everyone"): live heat map +
     his line + today's index moves. --dry prints a preview and never posts."""
     import html as _h, base64
@@ -207,7 +214,8 @@ def manual(text, dry):
     import verify
     stocks = live(load())
     if len(stocks) < 400:
-        sys.exit(f"too few live prices ({len(stocks)}), not posting")
+        print(f"too few live prices ({len(stocks)}), not posting")
+        return False
     qs = [(n, verify.quote(s)) for n, s in (("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Dow", "^DJI"))]
     idx = " · ".join(f"{n} {q['pct']:+.1f}%" for n, q in qs if q and q.get("pct") is not None)
     now = datetime.now(ZoneInfo("America/New_York"))
@@ -219,14 +227,16 @@ def manual(text, dry):
         from PIL import Image
         im = Image.open(out).convert("RGB"); im.thumbnail((900, 900)); im.save("hm.jpg", quality=72)
         print("IMGB64:" + base64.b64encode(open("hm.jpg", "rb").read()).decode())
-        return
-    print("posted" if post(out, caption) else "post failed")
+        return True
+    ok = post(out, caption)
+    print("posted" if ok else "post failed")
+    return ok
 
 
 def main():
     if "--manual" in sys.argv:
         i = sys.argv.index("--manual")
-        return manual(sys.argv[i + 1], "--dry" in sys.argv)
+        sys.exit(0 if manual(sys.argv[i + 1], "--dry" in sys.argv) else 1)
     if "--if-big" in sys.argv:
         return big_day()
     if "--if-due" in sys.argv:
