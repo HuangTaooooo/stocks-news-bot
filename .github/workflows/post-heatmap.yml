@@ -1,0 +1,24 @@
+name: Post heat map with a line (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: "Caption line, e.g. Happy Friday everyone! 🍻"
+        required: true
+      dry:
+        description: "--dry to preview only (never posts)"
+        default: "--dry"
+permissions:
+  contents: read
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify pillow
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TEXT: ${{ inputs.text }}
+          DRY: ${{ inputs.dry }}
+        run: python3 heatmap.py --manual "$TEXT" $DRY
