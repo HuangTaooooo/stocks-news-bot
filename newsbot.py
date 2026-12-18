@@ -416,6 +416,11 @@ def run_once(seen, first_run, preview=False):
         ok, why = verify.fresh(item)
         hello = alerts.greeting(body)
         if hello:  # "Happy Friday, everyone." -> our own live heat map + greeting
+            # only within the hour (we check every few minutes), so a greeting is
+            # never sent twice or hours late
+            if ok and float((why.split("h")[0] or "99").replace("no date given", "99")
+                            if why.endswith("old") else 99) > 1:
+                ok, why = False, why + " (greetings only within 1h)"
             if ok:
                 mirror_out.append(("\x00GREET" + hello, item))
             else:
