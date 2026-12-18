@@ -32,16 +32,26 @@ def log(*a):
     print(time.strftime("%Y-%m-%d %H:%M:%S"), *a, flush=True)
 
 
+class Seen(dict):
+    """Ordered set: the 30,000 cap drops the OLDEST entries. A plain set dropped
+    random ones, including the "feed:" markers that say a source is known."""
+    def add(self, k):
+        self.pop(k, None); self[k] = None
+
+
 def load_seen():
     try:
-        return set(json.load(open(SEEN_FILE)))
+        return Seen.fromkeys(json.load(open(SEEN_FILE)))
     except Exception:
         return None  # first run
 
 
 def save_seen(seen):
     tmp = SEEN_FILE + ".tmp"
-    json.dump(list(seen)[-30000:], open(tmp, "w"))
+    keep = list(seen)
+    marks = [k for k in keep if k.startswith("feed:")]
+    keep = [k for k in keep if not k.startswith("feed:")][-(30000 - len(marks)):] + marks
+    json.dump(keep, open(tmp, "w"))
     os.replace(tmp, SEEN_FILE)
 
 
@@ -342,6 +352,9 @@ def run_once(seen, first_run, preview=False):
             seen.add(marker)
         for item in items:
             key = "t:" + norm(item["title"])  # same story from several feeds
+            if feed.get("mirror"):
+                key = item["id"]  # mirrored channel: by post id only, so a repeated
+                # line like "Happy Friday, everyone." still goes out each week (Ken 2026-12-18)
             if not preview:
                 if item["id"] in seen or key in seen:
                     continue
@@ -401,6 +414,13 @@ def run_once(seen, first_run, preview=False):
             continue
         body = item.get("full") or item["title"]
         ok, why = verify.fresh(item)
+        hello = alerts.greeting(body)
+        if hello:  # "Happy Friday, everyone." -> our own live heat map + greeting
+            if ok:
+                mirror_out.append(("\x00GREET" + hello, item))
+            else:
+                log("HELD (mirror):", item["title"][:110], "|", why)
+            continue
         if ok and is_repeat(state, item["title"], [m[1]["title"] for m in mirror_out], ask_ai=True):
             continue
         # Satire / jokes (e.g. "inverse Cramer"): still posted, but labelled as a
@@ -429,10 +449,16 @@ def run_once(seen, first_run, preview=False):
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
         for text, _ in mirror_out[:10]:
+            if text.startswith("\x00GREET"):
+                print("[live S&P 500 heat map]", text[6:], "\n")
+                continue
             print(("[meme] " + plain.rephrase(text[5:])[0]) if text.startswith("\x00MEME") else text, "\n")
     else:
         for text, item in mirror_out[:MIRROR_MAX]:
-            if text.startswith("\x00MEME"):
+            if text.startswith("\x00GREET"):
+                import heatmap  # Ken 2026-12-18: greeting posts always carry the heat map
+                text = text[6:] if heatmap.manual(text[6:], False) else ""
+            elif text.startswith("\x00MEME"):
                 text = send_meme(text[5:])
             elif not send(text):
                 text = ""
@@ -511,7 +537,7 @@ def main():
         sys.exit(0 if send("Test post: news bot is connected ✅") else 1)
     seen = load_seen()
     first = seen is None
-    seen = seen or set()
+    seen = seen if seen is not None else Seen()
     if first:
         log("First run: recording current headlines without posting them.")
     if "--once" in sys.argv:  # used by the GitHub Actions schedule
