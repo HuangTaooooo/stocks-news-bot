@@ -185,7 +185,7 @@ def big_day():
         st.setdefault("events_done", []).append(key)
         json.dump(st, open(path, "w"))  # mark first: never post twice
     ndq, dow = verify.quote("^IXIC"), verify.quote("^DJI")
-    idx = " · ".join(f"{n} {q['pct']:+.1f}%" for n, q in (("S&P 500", spx), ("Nasdaq", ndq), ("Dow", dow))
+    idx = "\n".join(f"{n} {q['pct']:+.1f}%" for n, q in (("S&amp;P 500", spx), ("Nasdaq", ndq), ("Dow", dow))
                      if q and q.get("pct") is not None)
     # Ken: short, light-hearted line like daytradingIG ("We are back" / "We are doomed")
     GREEN = ["We are back. 🚀", "Green everywhere. 🤑", "Bulls are eating today. 🐂", "Sea of green. 💚",
@@ -304,8 +304,8 @@ def manual(text, dry, quiet=False):
     if len(stocks) < 400:
         print(f"too few live prices ({len(stocks)}), not posting")
         return False
-    qs = [(n, verify.quote(s)) for n, s in (("S&P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Dow", "^DJI"))]
-    idx = " · ".join(f"{n} {q['pct']:+.1f}%" for n, q in qs if q and q.get("pct") is not None)
+    qs = [(n, verify.quote(s)) for n, s in (("S&amp;P 500", "^GSPC"), ("Nasdaq", "^IXIC"), ("Dow", "^DJI"))]
+    idx = "\n".join(f"{n} {q['pct']:+.1f}%" for n, q in qs if q and q.get("pct") is not None)
     now = datetime.now(ZoneInfo("America/New_York"))
     out = os.path.join(HERE, "heatmap.png")
     draw_logos(stocks, out)
