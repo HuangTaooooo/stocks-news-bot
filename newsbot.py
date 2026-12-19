@@ -284,6 +284,9 @@ def send_meme(body):
     """Ken 2026-12-14: memes in our own words, no label, with a real picture
     of the person it's about (else a reaction GIF, else text)."""
     text, person = plain.rephrase(alerts.format_meme(body))
+    if not text:
+        log("skipped meme (could not make it bite-size):", body[:100])
+        return ""
     caption = html.escape(text, quote=False)
     photo = person_photo(person)
     if "--dry" in sys.argv:
@@ -450,6 +453,9 @@ def run_once(seen, first_run, preview=False):
             log("skipped (mirror reads like advice):", item["title"][:100])
             continue
         new, _ = plain.rephrase(body)  # our own words, never a copy (Ken)
+        if not new:  # Ken 2026-12-19: bite-size only, never article-like
+            log("skipped (mirror, could not make it bite-size):", item["title"][:100])
+            continue
         mirror_out.append((alerts.format_mirror(new), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")

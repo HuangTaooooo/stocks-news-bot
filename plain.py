@@ -47,7 +47,7 @@ SKIP anything about futures (stock index, oil, gold or any other futures), curre
 (anything that is not the US Fed or Singapore's MAS), minor foreign economic data, analysis, opinions, predictions ("unlikely", "could", "may"), explainers, niche market plumbing
 (stablecoin reserves, bond curve, repo, flows, positioning), and anything a beginner would find confusing.
 
-If POST, rewrite it as ONE short plain-English sentence (max 25 words) a beginner understands:
+If POST, rewrite it as ONE short plain-English sentence (max 18 words, bite-size, never article-like) a beginner understands:
 say what happened, using everyday words (e.g. "rout" -> "sell-off", "25 basis points" -> "0.25%").
 Keep company names, $TICKERS and numbers exactly. Do NOT add any fact, number, name or reason that is not in the headline.
 No emoji, no hashtags, no links, no "JUST IN".
@@ -196,8 +196,12 @@ def attention(text):
 
 
 REPHRASE_PROMPT = """You repost a post from another stock-market Telegram channel in YOUR OWN words, so it is never a copy.
-Rewrite it as 1-2 short, punchy sentences, same meaning. Keep every number, $TICKER and name exactly as written.
-Do NOT add any fact, number or name. No emoji, no hashtags, no links, no "JUST IN", no labels like "meme" or "joke".
+Rewrite it as ONE short, punchy sentence of at most 18 words: bite-size quick news, never an article.
+Keep only the single most important fact (the headline). Drop side details, extra figures, ranges, "roughly",
+"could hit", "upon conversion" and anything a beginner would not get at a glance. At most 2 numbers.
+Good: "Amazon's $18 billion bet on Anthropic is now worth about $270 billion."
+Bad (too long): "Amazon's $18 billion Anthropic investment is valued at roughly $270-280 billion and could hit ~$500B upon full note conversion, while $ANT has gained about $700-800 billion in market value post-IPO."
+Keep the numbers, $TICKERS and names you use exactly as written. Do NOT add any fact, number or name. No emoji, no hashtags, no links, no "JUST IN", no labels like "meme" or "joke".
 Also give the full name of the ONE real person the post is mainly about (e.g. "Eric Trump", "Jim Cramer"), or "" if none.
 Reply with JSON only: {"text": "...", "person": "..."}"""
 
@@ -205,7 +209,7 @@ Reply with JSON only: {"text": "...", "person": "..."}"""
 def rephrase(text):
     """(our own wording, main person or ''). Falls back to the original wording."""
     if not TOKEN:
-        return text, ""
+        return short_original(text), ""
     for model in MODELS:
         body = json.dumps({"model": model, "temperature": 0.4, "max_tokens": 800, "reasoning_effort": "low",
                            "messages": [{"role": "system", "content": REPHRASE_PROMPT},
@@ -218,14 +222,26 @@ def rephrase(text):
             res = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
             new = (res.get("text") or "").strip().strip('"')
             person = (res.get("person") or "").strip()
-            if new and len(new) <= 400 and nums(new) <= nums(text):  # self-check: no invented numbers
+            # self-check: bite-size (Ken 2026-12-19) and no invented numbers
+            if new and len(new) <= MAX_LEN and len(nums(new)) <= 3 and nums(new) <= nums(text):
                 return new, person
-            return text, person
+            print("rephrase rejected (too long or new numbers):", model, new[:160], file=sys.stderr)
         except Exception as e:
             print("rephrase failed:", model, str(e)[:120], file=sys.stderr)
-    return text, ""
+    return short_original(text), ""
+
+
+MAX_LEN = 150  # characters: one line on a phone screen, two at most
+
+
+def short_original(text):
+    """Fallback when the rewrite fails: the original's first sentence if it is
+    short enough, else "" (the caller then skips the post rather than send an essay)."""
+    first = re.split(r"(?<=[.!?])\s", (text or "").strip().split("\n")[0])[0].strip()
+    return first if 0 < len(first) <= MAX_LEN else ""
 
 
 if __name__ == "__main__":
     for h in sys.argv[1:] or ["Crypto rout unlikely to fuel unwind of stablecoin Treasury holdings"]:
         print(h, "=>", judge(h), "| attention:", attention(h))
+        print("REPOST AS:", rephrase(h))
