@@ -374,7 +374,7 @@ def is_advice(text):
     return bool(ADVICE.search(text))
 
 
-GREETING = re.compile(r"^\W*(happy (mon|tues|wednes|thurs|fri)day|good morning|gm)\b[\w ,.!]{0,25}$", re.I)
+GREETING = re.compile(r"^\W*(happy [\w' -]{2,30}?,? (every(one|body)|all|folks|guys)|happy (mon|tues|wednes|thurs|fri)day|good morning|gm)\b[\w ,.!]{0,25}$", re.I)
 DAY_EMOJI = {"monday": "☕", "tuesday": "📈", "wednesday": "🐪", "thursday": "💪", "friday": "🍻"}
 
 
@@ -384,8 +384,13 @@ def greeting(text):
     t = (text or "").strip()
     if not GREETING.match(t):
         return ""
-    m = re.search(r"happy (\w+day)", t, re.I)
+    m = re.search(r"happy (\w+day)\b", t, re.I)
     if m:
         day = m.group(1).lower()
         return f"Happy {day.title()}, everyone! {DAY_EMOJI.get(day, '👋')}"
+    m = re.search(r"happy ([\w' -]{2,30}?),? (every(one|body)|all|folks|guys)", t, re.I)
+    if m:  # e.g. "Happy Santa Rally, everyone." (Ken 2026-12-21)
+        what = m.group(1).strip()
+        emoji = "🎅" if re.search(r"santa|christmas|xmas", what, re.I) else "🎉"
+        return f"Happy {what[:1].upper() + what[1:]}, everyone! {emoji}"
     return "Good morning, everyone! ☀️"
