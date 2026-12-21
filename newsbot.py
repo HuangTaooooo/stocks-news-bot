@@ -430,6 +430,7 @@ def run_once(seen, first_run, preview=False):
                 log("HELD (mirror):", item["title"][:110], "|", why)
             continue
         if ok and is_repeat(state, item["title"], [m[1]["title"] for m in mirror_out], ask_ai=True):
+            log("skipped (mirror, same story already posted in 24h):", item["title"][:100])
             continue
         # Satire / jokes (e.g. "inverse Cramer"): still posted, but labelled as a
         # joke instead of JUST IN news, so readers don't take it as fact.
@@ -438,6 +439,8 @@ def run_once(seen, first_run, preview=False):
             if alerts.format_meme(body):
                 log("meme:", item["title"][:100])
                 mirror_out.append(("\x00MEME" + body, item))
+            else:
+                log("skipped (mirror joke, nothing left after cleaning):", item["title"][:100])
             continue
         if ok:
             ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
@@ -473,6 +476,8 @@ def run_once(seen, first_run, preview=False):
                 text = send_meme(text[5:])
             elif not send(text):
                 text = ""
+            if not text:
+                log("FAILED to post (mirror):", item["title"][:120])
             if text:
                 log("posted (mirror):", text[:120])
                 state["recent"] = (state["recent"] + [item["title"]])[-40:]
