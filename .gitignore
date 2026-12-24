@@ -2,3 +2,6 @@ __pycache__/
 token.env
 heatmap.png
 chart.png
+*.png
+*.jpg
+.logos/
