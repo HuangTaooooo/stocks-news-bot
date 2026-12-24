@@ -201,6 +201,7 @@ Keep only the single most important fact (the headline). Drop side details, extr
 "could hit", "upon conversion" and anything a beginner would not get at a glance. At most 2 numbers.
 Good: "Amazon's $18 billion bet on Anthropic is now worth about $270 billion."
 Bad (too long): "Amazon's $18 billion Anthropic investment is valued at roughly $270-280 billion and could hit ~$500B upon full note conversion, while $ANT has gained about $700-800 billion in market value post-IPO."
+If the post says someone recommends buying or selling, report it as what THEY said ("Jim Cramer says..."), never as advice from us.
 Keep the numbers, $TICKERS and names you use exactly as written. Do NOT add any fact, number or name. No emoji, no hashtags, no links, no "JUST IN", no labels like "meme" or "joke".
 Also give the full name of the ONE real person the post is mainly about (e.g. "Eric Trump", "Jim Cramer"), or "" if none.
 Reply with JSON only: {"text": "...", "person": "..."}"""
@@ -229,6 +230,15 @@ def rephrase(text):
         except Exception as e:
             print("rephrase failed:", model, str(e)[:120], file=sys.stderr)
     return short_original(text), ""
+
+
+def cut_short(text):
+    """Last resort so a repost is never skipped: the first sentence, cut at a
+    word boundary to MAX_LEN characters."""
+    first = re.split(r"(?<=[.!?])\s", (text or "").strip().split("\n")[0])[0].strip()
+    if len(first) <= MAX_LEN:
+        return first
+    return first[:MAX_LEN - 1].rsplit(" ", 1)[0].rstrip(",;:-") + "…"
 
 
 MAX_LEN = 150  # characters: one line on a phone screen, two at most

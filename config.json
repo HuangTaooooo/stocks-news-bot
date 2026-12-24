@@ -50,7 +50,7 @@
     ]
   },
   "daily_limit": 30,
-  "mirror_max_per_run": 6,
+  "mirror_max_per_run": 20,
   "breaking_per_day": 100,
   "breaking_min_score": 6,
   "stock_move_alerts": false

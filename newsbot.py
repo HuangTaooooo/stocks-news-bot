@@ -405,59 +405,29 @@ def run_once(seen, first_run, preview=False):
     # Mirrored channels: every new post is rewritten as our own alert, after the
     # same freshness and price self-check (no importance score, no topic limit).
     mirror_out = []
+    # Ken 2026-12-24: "post every post daytradingIG sends out". No topic, size,
+    # earnings, repeat, number, rumour or advice filters here: every new post goes
+    # out in our own short words. Only posts older than MAX_AGE_HOURS are held
+    # (the channel's page sometimes re-shows week-old posts).
     for item, feed in sorted(mirror, key=lambda p: p[0].get("date", "")):
-        if alerts.is_earnings(item.get("full") or item["title"]):
-            log("skipped (earnings, goes in recap):", item["title"][:100])
-            continue
-        # daytradingIG already picks attention-grabbing stories, so the
-        # household-name rule does not apply to its posts (Ken 2026-12-24, GoPro/TOGI)
-        if not alerts.in_focus(item["title"]):
-            log("skipped (not US/SG):", item["title"][:100])
-            continue
         body = item.get("full") or item["title"]
         ok, why = verify.fresh(item)
+        if not ok:
+            log("HELD (mirror, old post):", item["title"][:110], "|", why)
+            continue
         hello = alerts.greeting(item["title"]) or alerts.greeting(body)
         if hello:  # "Happy Friday, everyone." -> our own live heat map + greeting
-            # only within the hour (we check every few minutes), so a greeting is
-            # never sent twice or hours late
-            if ok and float((why.split("h")[0] or "99").replace("no date given", "99")
-                            if why.endswith("old") else 99) > 1:
-                ok, why = False, why + " (greetings only within 1h)"
-            if ok:
-                mirror_out.append(("\x00GREET" + hello, item))
-            else:
-                log("HELD (mirror):", item["title"][:110], "|", why)
+            mirror_out.append(("\x00GREET" + hello, item))
             continue
-        if ok and is_repeat(state, item["title"], [m[1]["title"] for m in mirror_out], ask_ai=True):
-            log("skipped (mirror, same story already posted in 24h):", item["title"][:100])
-            continue
-        # Satire / jokes (e.g. "inverse Cramer"): still posted, but labelled as a
-        # joke instead of JUST IN news, so readers don't take it as fact.
-        joke = alerts.looks_satire(body) or (ok and plain.is_satire(body) is True)
-        if ok and joke:
-            if alerts.format_meme(body):
-                log("meme:", item["title"][:100])
-                mirror_out.append(("\x00MEME" + body, item))
-            else:
-                log("skipped (mirror joke, nothing left after cleaning):", item["title"][:100])
-            continue
-        if ok:
-            ok, why, _ = verify.check_numbers(alerts.clean(item["title"]))
-        if not ok:
-            log("HELD (mirror):", item["title"][:110], "|", why)
-            continue
-        if alerts.is_scandal(item["title"]) and not any(
-                len(verify.words(item["title"]) & verify.words(t)) >= 3 for t in mainstream):
-            log("HELD (mirror rumour, no major outlet yet):", item["title"][:110])
-            continue
-        pass
-        if alerts.is_advice(item.get("full") or item["title"]):
-            log("skipped (mirror reads like advice):", item["title"][:100])
+        # Satire / jokes (e.g. "inverse Cramer"): posted as a meme with a picture
+        joke = alerts.looks_satire(body) or plain.is_satire(body) is True
+        if joke and alerts.format_meme(body):
+            log("meme:", item["title"][:100])
+            mirror_out.append(("\x00MEME" + body, item))
             continue
         new, _ = plain.rephrase(body)  # our own words, never a copy (Ken)
-        if not new:  # Ken 2026-12-19: bite-size only, never article-like
-            log("skipped (mirror, could not make it bite-size):", item["title"][:100])
-            continue
+        if not new:  # too long to shorten: cut the first sentence down instead of skipping
+            new = plain.cut_short(alerts.clean(item["title"]))
         mirror_out.append((alerts.format_mirror(new), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
@@ -470,9 +440,14 @@ def run_once(seen, first_run, preview=False):
         for text, item in mirror_out[:MIRROR_MAX]:
             if text.startswith("\x00GREET"):
                 import heatmap  # Ken 2026-12-18: greeting posts always carry the heat map
-                text = text[6:] if heatmap.manual(text[6:], False) else ""
+                hello = text[6:]
+                text = hello if heatmap.manual(hello, False) else (hello if send(hello) else "")
             elif text.startswith("\x00MEME"):
-                text = send_meme(text[5:])
+                body = text[5:]
+                text = send_meme(body)
+                if not text:  # meme picture failed: still post it as text
+                    short = plain.rephrase(body)[0] or plain.cut_short(alerts.clean(body))
+                    text = short if short and send(short) else ""
             elif not send(text):
                 text = ""
             if not text:
