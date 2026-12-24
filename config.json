@@ -53,5 +53,15 @@
   "mirror_max_per_run": 20,
   "breaking_per_day": 100,
   "breaking_min_score": 6,
-  "stock_move_alerts": false
+  "stock_move_alerts": false,
+  "people": {
+    "_note": "Confirmed official profiles for people with no Wikipedia photo. Only add a profile after checking it is really theirs.",
+    "TOGI": {
+      "aliases": [
+        "togi",
+        "shane stoffer"
+      ],
+      "profile": "https://www.youtube.com/@ShaneStoffer"
+    }
+  }
 }

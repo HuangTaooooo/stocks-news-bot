@@ -205,7 +205,7 @@ def send_photo(path, caption, extra_html="", raw_html=False):
         return False
 
 
-def send(text, media=True, source=None, gif=True):
+def send(text, media=True, source=None, gif=True, person=""):
     """Post a short alert. Strong-mood news gets a matching reaction GIF; news
     about a stock, Bitcoin or an index gets our own 30-day price chart;
     otherwise text only. Never a link."""
@@ -213,7 +213,7 @@ def send(text, media=True, source=None, gif=True):
     link_html = ""
     if False and source and source[1]:  # Ken 2026-12-11: no "Source:" credit lines
         link_html = f'\n\nSource: <a href="{html.escape(source[1])}">{html.escape(source[0])}</a>'
-    if gif and len(text) <= 1000:
+    if gif and not (person or known_person(text)) and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
         if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
                                               "caption": alerts.to_html(text) + link_html, "parse_mode": "HTML"}):
@@ -224,7 +224,9 @@ def send(text, media=True, source=None, gif=True):
         try:
             import pictures
             label = "HEADS-UP" if text.startswith(("⏰", "📅")) else "JUST IN:"
-            path = pictures.pick(alerts.clean(text), alerts.mood(text) or "🟡🟡🟡", label=label,
+            who = person or known_person(text)  # Ken 2026-12-24: person stories = photo + line
+            photo = person_photo(who) if who else ""
+            path = pictures.pick(alerts.clean(text), alerts.mood(text) or "🟡🟡🟡", photo, label=label,
                                  tickers=re.findall(r"\$([A-Z]{1,5})\b", text))
             if path and send_photo(path, text, link_html):
                 return True
@@ -256,9 +258,45 @@ def is_repeat(state, title, extra=(), ask_ai=False):
     return False
 
 
+PEOPLE = {k: v for k, v in CONFIG.get("people", {}).items() if not k.startswith("_")}
+
+
+def known_person(text):
+    """A person from config "people" (confirmed official profiles) named in the text."""
+    low = (text or "").lower()
+    for name, p in PEOPLE.items():
+        if any(re.search(r"\b" + re.escape(a) + r"\b", low) for a in p.get("aliases", [name.lower()])):
+            return name
+    return ""
+
+
+def profile_photo(name):
+    """Profile picture from a person's confirmed official page (config "people"),
+    e.g. TOGI's own YouTube channel. '' if none."""
+    p = PEOPLE.get(name)
+    if not p:
+        return ""
+    try:
+        bua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                             "Chrome/130.0 Safari/537.36", "Accept-Language": "en-US,en;q=0.9"}
+        req = urllib.request.Request(p["profile"], headers=bua)
+        page = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "replace")
+        img = html.unescape(re.search(r'<meta property="og:image" content="([^"]+)"', page).group(1))
+        data = urllib.request.urlopen(urllib.request.Request(img, headers=bua), timeout=20).read()
+        path = os.path.join(HERE, "person.jpg")
+        open(path, "wb").write(data)
+        return path
+    except Exception as e:
+        log("no profile photo for", name, e)
+        return ""
+
+
 def person_photo(name):
-    """Download a real photo of a well-known person (Wikipedia lead image);
-    returns a local file path or ''. Telegram can't fetch Wikimedia URLs itself."""
+    """Download a real photo of a well-known person (Wikipedia lead image, or a
+    confirmed official profile picture from config "people"); returns a local
+    file path or ''. Telegram can't fetch Wikimedia URLs itself."""
+    if name in PEOPLE:
+        return profile_photo(name)
     if not name or len(name.split()) < 2:
         return ""
     ua = {"User-Agent": "SteadyInvestorNewsBot/1.0 (https://github.com/HuangTaooooo/stocks-news-bot)"}
@@ -451,9 +489,10 @@ def run_once(seen, first_run, preview=False):
             log("meme:", item["title"][:100])
             mirror_out.append(("\x00MEME" + body, item))
             continue
-        new, _ = plain.rephrase(body)  # our own words, never a copy (Ken)
+        new, who = plain.rephrase(body)  # our own words, never a copy (Ken)
         if not new:  # too long to shorten: cut the first sentence down instead of skipping
             new = plain.cut_short(alerts.clean(item["title"]))
+        item["person"] = who
         mirror_out.append((alerts.format_mirror(new), item))
     if preview:
         print(f"\n{len(mirror_out)} mirrored posts would go out:\n")
@@ -474,7 +513,7 @@ def run_once(seen, first_run, preview=False):
                 if not text:  # meme picture failed: still post it as text
                     short = plain.rephrase(body)[0] or plain.cut_short(alerts.clean(body))
                     text = short if short and send(short) else ""
-            elif not send(text):
+            elif not send(text, person=item.get("person", "")):
                 text = ""
             if not text:
                 log("FAILED to post (mirror):", item["title"][:120])
@@ -551,7 +590,9 @@ def main():
             from PIL import Image
             t = alerts.with_mood(text)
             print("CAPTION:", t, "| GIF:", ("none (--no-gif)" if "--no-gif" in sys.argv else gifs.pick(t) or "none"))
-            path = pictures.pick(alerts.clean(t), alerts.mood(t) or "🟡🟡🟡",
+            who = known_person(t)
+            print("PERSON:", who or "none")
+            path = pictures.pick(alerts.clean(t), alerts.mood(t) or "🟡🟡🟡", person_photo(who) if who else "",
                                  tickers=re.findall(r"\$([A-Z]{1,5})\b", t))
             im = Image.open(path).convert("RGB"); im.thumbnail((900, 900)); im.save("prev.jpg", quality=75)
             print("IMGB64:" + base64.b64encode(open("prev.jpg", "rb").read()).decode())
