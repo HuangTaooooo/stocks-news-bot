@@ -1,0 +1,19 @@
+name: Profile photo check (never posts)
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "Profile page URLs, space-separated"
+        required: true
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --quiet pillow
+      - env:
+          URLS: ${{ inputs.urls }}
+        run: python3 tools/profile_photo.py $URLS
