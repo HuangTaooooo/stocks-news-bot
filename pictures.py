@@ -35,7 +35,7 @@ def plt():
 def headline(text):
     """First sentence of the post, without JUST IN / markers, for the image."""
     t = re.sub(r"^(\W*(🟢|🔴|🟡)\W*)+", "", text)
-    t = re.sub(r"^\s*JUST IN:\s*", "", t)
+    t = re.sub(r"^\s*(JUST IN|HEADS-UP|BREAKING):\s*", "", t, flags=re.I)
     t = re.sub(r"^[^\w$]+", "", t)
     t = t.split("\n")[0]
     t = re.split(r"(?<=[.!?])\s", t)[0].rstrip(".")
@@ -77,7 +77,7 @@ def glow_line(ax, down, col, seed=11, n=90):
         ax.plot(xs, ys, color=col, linewidth=lw, alpha=a, solid_capstyle="round", zorder=3)
 
 
-def mood_card(text, mood, path):
+def mood_card(text, mood, path, label="JUST IN:"):
     p = plt()
     import numpy as np
     col = colour(mood)
@@ -99,7 +99,7 @@ def mood_card(text, mood, path):
     else:
         glow_line(ax, mood == "🔴🔴🔴", col)
     ax.set_xlim(0, 100); ax.set_ylim(0, 100)
-    fig.text(0.5, 0.29, "JUST IN:", color="white", fontsize=64, weight="bold", ha="center", va="center")
+    fig.text(0.5, 0.29, label, color="white", fontsize=64, weight="bold", ha="center", va="center")
     big_text(fig, headline(text), col, 0.19, size=40, width=24)
     fig.savefig(path, facecolor=BG); p.close(fig)
     return path
@@ -242,14 +242,14 @@ MARKET = re.compile(r"s&p|\bdow\b|nasdaq|wall street|stock market|\bstocks\b|tri
 BTC = re.compile(r"bitcoin|\bbtc\b|crypto", re.I)
 
 
-def pick(text, mood, person_photo=""):
+def pick(text, mood, person_photo="", label="JUST IN:", tickers=()):
     out = os.path.join(HERE, "post.png")
     try:
         if BTC.search(text):
             q = (datetime.now(timezone.utc).month - 1) // 3 + 1
             path = returns_table("BTC-USD", f"Bitcoin quarterly returns · Q{q} {datetime.now(timezone.utc).year} so far",
                                  True, mood, out, 2015) or stock_chart("BTC-USD", mood, out)
-            return path or mood_card(text, mood, out)
+            return path or mood_card(text, mood, out, label)
         if person_photo and mood in ("🔴🔴🔴", "🟢🟢🟢"):
             import charts
             return charts.mood_collage(person_photo, mood == "🔴🔴🔴", "", out)
@@ -259,13 +259,14 @@ def pick(text, mood, person_photo=""):
                 return path
         import verify
         syms = [s for s in verify.assets_in(text) if not s.startswith("^")]
+        syms += [t for t in list(tickers) + re.findall(r"\$([A-Z]{1,5})\b", text) if t not in syms]
         if syms and stock_chart(syms[0], mood, out):
             return out
-        return mood_card(text, mood, out)
+        return mood_card(text, mood, out, label)
     except Exception as e:
         print("picture failed:", e)
         try:
-            return mood_card(text, mood, out)
+            return mood_card(text, mood, out, label)
         except Exception as e2:
             print("mood card failed:", e2)
             return ""

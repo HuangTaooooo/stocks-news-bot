@@ -184,10 +184,11 @@ def telegram(method, params):
     return False
 
 
-def send_photo(path, caption, extra_html=""):
+def send_photo(path, caption, extra_html="", raw_html=False):
     boundary = "----newsbot" + str(int(time.time() * 1000))
+    cap = caption if raw_html else alerts.to_html(caption) + extra_html
     parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode()
-             for k, v in (("chat_id", CHANNEL), ("caption", alerts.to_html(caption) + extra_html), ("parse_mode", "HTML"))]
+             for k, v in (("chat_id", CHANNEL), ("caption", cap), ("parse_mode", "HTML"))]
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="chart.png"\r\n'
                  f'Content-Type: image/png\r\n\r\n'.encode() + open(path, "rb").read() + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
@@ -204,7 +205,7 @@ def send_photo(path, caption, extra_html=""):
         return False
 
 
-def send(text, media=True, source=None):
+def send(text, media=True, source=None, gif=True):
     """Post a short alert. Strong-mood news gets a matching reaction GIF; news
     about a stock, Bitcoin or an index gets our own 30-day price chart;
     otherwise text only. Never a link."""
@@ -212,19 +213,23 @@ def send(text, media=True, source=None):
     link_html = ""
     if False and source and source[1]:  # Ken 2026-12-11: no "Source:" credit lines
         link_html = f'\n\nSource: <a href="{html.escape(source[1])}">{html.escape(source[0])}</a>'
-    if media and len(text) <= 1000:
+    if gif and len(text) <= 1000:
         gif = gifs.pick(text)  # strong-mood alerts get a matching reaction GIF
         if gif and telegram("sendAnimation", {"chat_id": CHANNEL, "animation": gif,
                                               "caption": alerts.to_html(text) + link_html, "parse_mode": "HTML"}):
             return True
-    syms = verify.assets_in(alerts.clean(text)) if media else []
-    if syms and len(text) <= 1000:
-        path = os.path.join(HERE, "chart.png")
+    # Ken 2026-12-24: a picture on every message. Our own drawing that shows at
+    # a glance if the news is good or bad (pictures.pick), else text.
+    if len(text) <= 1000:
         try:
-            if charts.price_chart(syms[0], path) and send_photo(path, text, link_html):
+            import pictures
+            label = "HEADS-UP" if text.startswith(("⏰", "📅")) else "JUST IN:"
+            path = pictures.pick(alerts.clean(text), alerts.mood(text) or "🟡🟡🟡", label=label,
+                                 tickers=re.findall(r"\$([A-Z]{1,5})\b", text))
+            if path and send_photo(path, text, link_html):
                 return True
         except Exception as e:
-            log("chart failed, sending text:", e)
+            log("picture failed, sending text:", e)
     return telegram("sendMessage", {"chat_id": CHANNEL, "text": alerts.to_html(text) + link_html, "parse_mode": "HTML",
                                     "disable_web_page_preview": "true"})
 
@@ -278,6 +283,27 @@ def person_photo(name):
     except Exception as e:
         log("no photo for", name, e)
         return ""
+
+
+def send_brief(kind, html_text):
+    """Briefs with a picture too (Ken 2026-12-24 "all messages"): the live S&P 500
+    heat map for market recaps, a calendar card for the week ahead. Falls back
+    to text if the picture fails or the brief is too long for a caption."""
+    if len(html_text) <= 1000:
+        try:
+            import heatmap, pictures
+            path = os.path.join(HERE, "brief.png")
+            if kind == "weekahead":
+                pictures.mood_card("Key US dates and big earnings this week", "🟡🟡🟡", path, label="WEEK AHEAD")
+            else:
+                stocks = heatmap.live(heatmap.load())
+                path = heatmap.draw_logos(stocks, path) if len(stocks) >= 400 else ""
+            if path and send_photo(path, html_text, raw_html=True):
+                return True
+        except Exception as e:
+            log("brief picture failed, sending text:", e)
+    return telegram("sendMessage", {"chat_id": CHANNEL, "text": html_text, "parse_mode": "HTML",
+                                    "disable_web_page_preview": "true"})
 
 
 def send_meme(body):
@@ -520,7 +546,17 @@ def main():
         log("self-check:", "PASS" if ok else "HELD", "|", why)
         if not ok:
             sys.exit("Not posted: the self-check didn't confirm it.")
-        sys.exit(0 if send(text) else 1)
+        if "--dry" in sys.argv:  # preview the picture, never posts
+            import pictures, base64
+            from PIL import Image
+            t = alerts.with_mood(text)
+            print("CAPTION:", t, "| GIF:", ("none (--no-gif)" if "--no-gif" in sys.argv else gifs.pick(t) or "none"))
+            path = pictures.pick(alerts.clean(t), alerts.mood(t) or "🟡🟡🟡",
+                                 tickers=re.findall(r"\$([A-Z]{1,5})\b", t))
+            im = Image.open(path).convert("RGB"); im.thumbnail((900, 900)); im.save("prev.jpg", quality=75)
+            print("IMGB64:" + base64.b64encode(open("prev.jpg", "rb").read()).decode())
+            sys.exit(0)
+        sys.exit(0 if send(text, gif="--no-gif" not in sys.argv) else 1)
     if "--meme" in sys.argv:  # one hand-picked meme, re-worded, with a photo of the person
         sys.exit(0 if send_meme(sys.argv[sys.argv.index("--meme") + 1]) else 1)
     if "--test" in sys.argv:

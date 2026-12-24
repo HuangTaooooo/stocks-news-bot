@@ -650,8 +650,7 @@ def main():
         kind = sys.argv[sys.argv.index("--now") + 1]
         import newsbot
         text = BUILD[kind]()
-        ok = newsbot.telegram("sendMessage", {"chat_id": newsbot.CHANNEL, "text": text, "parse_mode": "HTML",
-                                              "disable_web_page_preview": "true"})
+        ok = newsbot.send_brief(kind, text)
         log("re-sent brief:" if ok else "re-send FAILED:", kind)
         print(text)
         sys.exit(0 if ok else 1)
@@ -671,8 +670,7 @@ def main():
         try:
             text = BUILD[kind]()
             import newsbot
-            ok = newsbot.telegram("sendMessage", {"chat_id": newsbot.CHANNEL, "text": text, "parse_mode": "HTML",
-                                                  "disable_web_page_preview": "true"})
+            ok = newsbot.send_brief(kind, text)
             if not ok:
                 raise RuntimeError("Telegram refused the post")
             log("posted brief:", key)

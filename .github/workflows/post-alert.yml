@@ -6,16 +6,21 @@ on:
       text:
         description: "Alert text, e.g. JUST IN: 🪙 Bitcoin crashes 12%..."
         required: true
+      dry:
+        description: "--dry to preview the picture only (never posts)"
+        default: "--dry"
 
 jobs:
   post:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet matplotlib squarify pillow numpy
       - name: Self-check, then post
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
           TEXT: ${{ inputs.text }}
-        run: python3 newsbot.py --alert "$TEXT"
+          DRY: ${{ inputs.dry }}
+        run: python3 newsbot.py --alert "$TEXT" $DRY
