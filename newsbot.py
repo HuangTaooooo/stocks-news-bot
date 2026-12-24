@@ -409,15 +409,14 @@ def run_once(seen, first_run, preview=False):
         if alerts.is_earnings(item.get("full") or item["title"]):
             log("skipped (earnings, goes in recap):", item["title"][:100])
             continue
-        if alerts.is_minor_company(item["title"]):
-            log("skipped (smaller company):", item["title"][:100])
-            continue
+        # daytradingIG already picks attention-grabbing stories, so the
+        # household-name rule does not apply to its posts (Ken 2026-12-24, GoPro/TOGI)
         if not alerts.in_focus(item["title"]):
             log("skipped (not US/SG):", item["title"][:100])
             continue
         body = item.get("full") or item["title"]
         ok, why = verify.fresh(item)
-        hello = alerts.greeting(body)
+        hello = alerts.greeting(item["title"]) or alerts.greeting(body)
         if hello:  # "Happy Friday, everyone." -> our own live heat map + greeting
             # only within the hour (we check every few minutes), so a greeting is
             # never sent twice or hours late
